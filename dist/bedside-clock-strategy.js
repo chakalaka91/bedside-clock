@@ -7,7 +7,7 @@
  * reachable at /<dashboard>/setup afterwards.
  */
 
-const VERSION = "0.2.2";
+const VERSION = "0.2.2-8tiles";;
 const STRATEGY_TYPE = "custom:bedside-clock";
 
 /* ------------------------------------------------------------------ */
@@ -33,7 +33,7 @@ const DEVICES = {
     label: "Echo Show 8 Gen 1 (1280 x 800, 962 x 602 viewport)",
     maxButtons: 7,
     viewH: 602,
-    maxBlocks: 5,
+    maxBlocks: 9,
     textScale: 1,
     aspect: "16:10",
     forecastDays: 5,
@@ -84,7 +84,7 @@ const DEFAULT_CONFIG = {
 };
 
 // The Home layouts with cards, and how many cards each has (the weather block comes on top of them).
-const CARD_COUNTS = { controls: 2, controls3: 3, controls4: 4 };
+const CARD_COUNTS = { controls: 2, controls3: 3, controls4: 4, controls8: 8 };
 
 const PAGE_META = {
   home: { path: "home", label: "Home", icon: "mdi:home" },
@@ -142,9 +142,17 @@ const installed = (d, registry) => {
 const GRAPHABLE = ["sensor", "number", "input_number"];
 // On the Echo Show 5 only a sensor can be a graph: a number is always shown as its value.
 // With four cards there is no room for a graph (it needs a quadrant of its own, like the weather block), so every card shows its value.
-export const canChooseDisplay = (b, device, layout) => {
+
+// Original configuration from TheStockPot with 4 cards
+/* export const canChooseDisplay = (b, device, layout) => {
   const domain = String((b && b.entity) || "").split(".")[0];
   return GRAPHABLE.includes(domain) && !(device === "echo_show_5" && domain !== "sensor") && layout !== "controls4";
+};*/
+
+// Replacing TheStockPot with 4 cards layout regarding graphs
+export const canChooseDisplay = (b, device, layout) => {
+  const domain = String((b && b.entity) || "").split(".")[0];
+  return GRAPHABLE.includes(domain) && !(device === "echo_show_5" && domain !== "sensor") && layout !== "controls4" && layout !== "controls8";
 };
 export const displayOf = (b, device, layout) => {
   const domain = String((b && b.entity) || "").split(".")[0];
@@ -183,7 +191,8 @@ export function uses12Hour(cfg, hass) {
   }
 }
 
-export const HOME_LAYOUTS = ["clock", "controls", "controls3", "controls4"]; // the kinds of home screen
+// export const HOME_LAYOUTS = ["clock", "controls", "controls3", "controls4"]; // the kinds of home screen
+export const HOME_LAYOUTS = ["clock", "controls", "controls3", "controls4", "controls8"]; // the kinds of home screen
 
 export function normaliseConfig(raw) {
   // fresh copies of the defaults and of the given config, so editing the result never changes either (Home Assistant compares the
@@ -602,8 +611,21 @@ const vhs = (n, ts = 1) => Math.round(n * ts * 100) / 100 + "vh"; // a font size
 const tileStyles = (pal = DEFAULT_PALETTE, radius = TILE_RADIUS, block = false, ts = 1) => [
   `.bubble-button-container { background-color: ${panelBg(pal)} !important; }`,
   `.bubble-range-fill { background-color: ${solidBg(pal, pal.accent, 3)} !important; opacity: ${TILE_OPACITY} !important; filter: brightness(0.9); }`,
-  `ha-card, .bubble-button-container, .bubble-background, .bubble-range-slider { border-radius: ${radius} !important; overflow: hidden; }`,
-  ...(block === "narrow"
+//  `ha-card, .bubble-button-container, .bubble-background, .bubble-range-slider { border-radius: ${radius} !important; overflow: hidden; }`,
+//  ...(block === "narrow"
+`ha-card, .bubble-button-container, .bubble-background, .bubble-range-slider { border-radius: ${radius} !important; overflow: hidden; }`,
+  ...(block === "compact"
+    ? [
+        // compact block (four share a quadrant, 8 tiles total on the right): icon top left, name/state bottom left
+        ".bubble-range-value { display: none !important; }",
+        ".bubble-wrapper { flex-direction: column !important; align-items: flex-start !important; justify-content: space-between !important; }",
+        ".bubble-icon-container { margin: 1.5vh 0 0 2vh !important; width: 5.2vh !important; height: 5.2vh !important; min-width: 5.2vh !important; background: transparent !important; box-shadow: none !important; }",
+        `.bubble-icon { --mdc-icon-size: 4.5vh !important; color: ${pal.text} !important; }`,
+        ".bubble-name-container { display: block !important; flex: none !important; margin: 0 2vh 1.5vh 2vh !important; width: calc(100% - 4vh) !important; min-width: 0 !important; text-align: left !important; }",
+        `.bubble-state { display: block !important; margin: 0 !important; font-size: ${vhs(2.3, ts)} !important; font-weight: 400 !important; line-height: 1.1 !important; text-align: left !important; opacity: 0.8 !important; color: ${pal.text} !important; }`,
+        `.bubble-name { display: -webkit-box !important; -webkit-box-orient: vertical !important; -webkit-line-clamp: 2 !important; white-space: normal !important; overflow: hidden !important; text-overflow: clip !important; font-size: ${vhs(3, ts)} !important; font-weight: 400 !important; line-height: 1.15 !important; text-align: left !important; color: ${pal.text} !important; opacity: 1 !important; }`,
+      ]
+    : block === "narrow"
     ? [
         // narrow block (two share a quadrant): the icon in the top left corner, the name at the bottom left on up to two lines
         ".bubble-range-value { display: none !important; }",
@@ -636,7 +658,11 @@ const tileStyles = (pal = DEFAULT_PALETTE, radius = TILE_RADIUS, block = false, 
 ].join("\n");
 
 // A sensor's current value as a tile: the value large at the bottom right, under the icon and name of the block layout.
-const valueTileCss = (block, ts = 1) => block === "narrow"
+//const valueTileCss = (block, ts = 1) => block === "narrow"
+//  ? `.bubble-state { font-size: ${vhs(4.8, ts)} !important; line-height: 1.1 !important; opacity: 1 !important; font-weight: 400 !important; }\n`
+const valueTileCss = (block, ts = 1) => block === "compact"
+  ? `.bubble-name { -webkit-line-clamp: 1 !important; }\n.bubble-state { font-size: ${vhs(3.6, ts)} !important; line-height: 1.1 !important; opacity: 1 !important; font-weight: 400 !important; }\n`
+  : block === "narrow"
   ? `.bubble-state { font-size: ${vhs(4.8, ts)} !important; line-height: 1.1 !important; opacity: 1 !important; font-weight: 400 !important; }\n`
   : [
       ".bubble-name-container { align-self: stretch !important; display: flex !important; flex-direction: column !important; justify-content: space-between !important; margin-bottom: 3vh !important; }",
@@ -861,7 +887,7 @@ function tileFor(b, hass, pal = DEFAULT_PALETTE, { radius = TILE_RADIUS, rows = 
   const toggle = { action: "toggle" };
   const run = (service) => ({ action: "perform-action", perform_action: service, target: { entity_id: e } });
 
-  if (block && domain === "weather") return weatherBlock(e, rows, pal, radius);
+/*  if (block && domain === "weather") return weatherBlock(e, rows, pal, radius);
   if (block && displayOf(b, device, layout) === "graph") return graphBlock(e, b.name, rows, pal, radius, b.icon, viewH, rowVh, gapVh);
   // a dimmable light: drag to dim, and a tap anywhere on the card (not only the icon) switches it on and off
   if (domain === "light") return isDimmable(e, hass) ? button("slider", toggle, { button_action: { tap_action: toggle } }) : button("switch", toggle);
@@ -870,7 +896,17 @@ function tileFor(b, hass, pal = DEFAULT_PALETTE, { radius = TILE_RADIUS, rows = 
   if (domain === "input_number" || domain === "number") return button("slider", more);
   // volume slider; tap plays/pauses, hold opens the full player
   // in the blocks: the full player in a slot of its own (b.media "wide", the default) or play/pause only (b.media "compact", or a narrow block)
-  if (block && domain === "media_player") return mediaBlock(b, rows, pal, radius, { wide: block !== "narrow" && b.media !== "compact", textScale });
+  if (block && domain === "media_player") return mediaBlock(b, rows, pal, radius, { wide: block !== "narrow" && b.media !== "compact", textScale }); */
+  if (block && block !== "compact" && domain === "weather") return weatherBlock(e, rows, pal, radius);
+  if (block && block !== "compact" && displayOf(b, device, layout) === "graph") return graphBlock(e, b.name, rows, pal, radius, b.icon, viewH, rowVh, gapVh);
+  // a dimmable light: drag to dim, and a tap anywhere on the card (not only the icon) switches it on and off
+  if (domain === "light") return isDimmable(e, hass) ? button("slider", toggle, { button_action: { tap_action: toggle } }) : button("switch", toggle);
+  if (domain === "fan") return button(attrs.percentage !== undefined || feat & 1 ? "slider" : "switch", toggle);
+  if (domain === "cover") return button(feat & 4 ? "slider" : "state", toggle);
+  if (domain === "input_number" || domain === "number") return button("slider", more);
+  // volume slider; tap plays/pauses, hold opens the full player
+  // in the blocks: the full player in a slot of its own (b.media "wide", the default) or play/pause only (b.media "compact", or a narrow block)
+  if (block && block !== "compact" && domain === "media_player") return mediaBlock(b, rows, pal, radius, { wide: block !== "narrow" && b.media !== "compact", textScale });
   if (domain === "media_player") return button("slider", run("media_player.media_play_pause"));
   // thermostat (electric blanket, heater ...): drag to set the temperature, tap the card to switch it on and off, tap the icon
   // (or hold) for the full dialog
@@ -1030,7 +1066,63 @@ function homeBlocksView(cfg, base, missing, hass, count) {
 }
 
 // Clock and blocks: the Nest Hub style quadrant layout, on both screens.
+/*function homeControlsView(cfg, base, missing, hass, count) {
+  return homeBlocksView(cfg, base, missing, hass, count);
+}*/
+// Echo Show 8: clock top-left, weather bottom-left, 8 compact tiles (2x4) on the right.
+function homeBlocks8View(cfg, base, missing, hass, count) {
+  const dev = DEVICES[cfg.device];
+  const noNav = !!cfg.navbar.hide;
+  const gapVh = blockGap(noNav);
+  const rowVh = blockRowVh(noNav);
+  const weatherEntity = cfg.pages.home.weather || Object.keys(hass?.states || {}).find((e) => e.startsWith("weather.")) || "";
+  const limit = Math.min(count, Math.max(1, dev.maxBlocks - (weatherEntity ? 1 : 0)));
+  const buttons = quickButtons(cfg, limit, hass);
+  const tiles = quickButtonList(
+    cfg,
+    limit,
+    hass,
+    () => ({
+      radius: BLOCK_RADIUS,
+      rows: 2,
+      block: "compact",
+      viewH: dev.viewH,
+      textScale: dev.textScale,
+      device: cfg.device,
+      layout: cfg.pages.home.layout,
+      rowVh,
+      gapVh,
+    }),
+    buttons
+  );
+  const hasWeather = !!weatherEntity;
+  const clockCfg = hasWeather ? { ...cfg, pages: { ...cfg.pages, home: { ...cfg.pages.home, weather: "" } } } : cfg;
+  const clockCards = homeClockStack(clockCfg, dev, hass, { vh: true });
+  clockCards[0].firstLineLayout.fontSize = "19vh";
+  const clock = { type: "vertical-stack", cards: clockCards, card_mod: { style: ":host { --stack-card-gap: 8px; }\n" } };
+  const weather = hasWeather ? weatherBlock(weatherEntity, 4, cfg.palette, BLOCK_RADIUS) : { type: "custom:mushroom-empty-card" };
+  const quadMod = {
+    style: [
+      `:host { --grid-card-gap: ${gapVh}vh; --stack-card-gap: ${gapVh}vh; display: block !important; height: calc(4 * var(--row-height) + 3 * var(--row-gap)) !important; }`,
+      "#root { align-content: start !important; align-items: start !important; }",
+      "",
+    ].join("\n"),
+  };
+  const quadOf = (list) => (list.length ? { type: "grid", columns: 2, square: false, cards: list, card_mod: quadMod } : { type: "custom:mushroom-empty-card" });
+  const cells = [clock, quadOf(tiles.slice(0, 4)), weather, quadOf(tiles.slice(4, 8))];
+  const grid = {
+    type: "grid",
+    columns: 2,
+    square: false,
+    cards: cells,
+    card_mod: { style: homeGridCss(dev.pad, noNav ? 0 : dev.navGap) + blocksCss(noNav, rowVh) },
+  };
+  return homePanel(cfg, base, missing, grid);
+}
+
+// Clock and blocks: the Nest Hub style quadrant layout, on both screens.
 function homeControlsView(cfg, base, missing, hass, count) {
+  if (cfg.pages.home.layout === "controls8") return homeBlocks8View(cfg, base, missing, hass, count);
   return homeBlocksView(cfg, base, missing, hass, count);
 }
 
@@ -2277,7 +2369,10 @@ class BedsideClockEditor extends HTMLElement {
       ["controls", "Clock + 2 Cards", "Time and weather, plus two cards that control devices or show data."],
       ["controls3", "Clock + 3 Cards", "Time and weather, plus three cards that control devices or show data."],
       // both screens have room for the weather block and four controls
+//    ["controls4", "Clock + 4 Cards", "Time and weather, plus four cards that control devices or show data."],
+//  ].filter(([key]) => !(CARD_COUNTS[key] > DEVICES[this._config.device].maxBlocks - 1));
       ["controls4", "Clock + 4 Cards", "Time and weather, plus four cards that control devices or show data."],
+      ["controls8", "Clock + 8 Cards", "Time and weather on the left, plus eight compact cards on the right (Echo Show 8)."],
     ].filter(([key]) => !(CARD_COUNTS[key] > DEVICES[this._config.device].maxBlocks - 1));
     const screens = h.screens;
     const grid = this._el("div", "tiles", undefined, body);
