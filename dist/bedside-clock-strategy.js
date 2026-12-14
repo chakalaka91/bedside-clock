@@ -1,13 +1,13 @@
 /*
- * Bedside Clock - a configurable Home Assistant dashboard strategy for Echo Show displays (The Stock Pot's Echo Dashboard).
- * Usage (dashboard raw config):
- *   strategy:
- *     type: custom:bedside-clock
- * Opening the dashboard with no config shows a setup screen. The same editor is
- * reachable at /<dashboard>/setup afterwards.
+- Bedside Clock - a configurable Home Assistant dashboard strategy for Echo Show displays (The Stock Pot's Echo Dashboard).
+- Usage (dashboard raw config):
+-   strategy:
+-     type: custom:bedside-clock
+- Opening the dashboard with no config shows a setup screen. The same editor is
+- reachable at /<dashboard>/setup afterwards.
  */
 
-const VERSION = "0.2.2-8tiles";;
+const VERSION = "0.2.3-custom";
 const STRATEGY_TYPE = "custom:bedside-clock";
 
 /* ------------------------------------------------------------------ */
@@ -80,11 +80,13 @@ const DEFAULT_CONFIG = {
     calendar: { enabled: false, entities: [], source: "dashboard", ks_entity: "", ks_view: "Week" }, // ks_entity: its "Calendar view" select; ks_view: Day, Week, Month or Schedule
     timer: { enabled: false, source: "dashboard", entity: "", presets: [1, 5, 10, 15], auto_discover_google: true, auto_voice_pe: true },
     shopping: { enabled: false, entity: "", hide_completed: true },
+    energy: { enabled: false, layout: "4", quick_buttons: [] },
   },
 };
 
 // The Home layouts with cards, and how many cards each has (the weather block comes on top of them).
 const CARD_COUNTS = { controls: 2, controls3: 3, controls4: 4, controls8: 8 };
+const ENERGY_COUNTS = { "1": 1, "2": 2, "4": 4 };
 
 const PAGE_META = {
   home: { path: "home", label: "Home", icon: "mdi:home" },
@@ -95,6 +97,7 @@ const PAGE_META = {
   calendar: { path: "calendar", label: "Calendar", icon: "mdi:calendar" },
   timer: { path: "timer", label: "Timer", icon: "mdi:timer-outline" },
   shopping: { path: "shopping", label: "Shopping", icon: "mdi:cart-outline" },
+  energy: { path: "energy", label: "Solar", icon: "mdi:solar-panel" },
 };
 
 // The pages in the order the user chose (page_order), with any page not in it following in the default order.
@@ -110,13 +113,13 @@ export function pageOrder(cfg) {
 const DEPENDENCIES = [
   { element: "digital-clock", name: "Advanced Digital Clock", repo: "sierramike/lovelace-advanced-digital-clock", pages: ["home"],
     check: (el) => typeof el.getStubConfig === "function", wrong: "the original Digital Clock card is installed instead; remove it" },
-  { element: "mushroom-empty-card", name: "Mushroom", repo: "piitaya/lovelace-mushroom", pages: ["home"] },
+  { element: "mushroom-empty-card", name: "Mushroom", repo: "piitaya/lovelace-mushroom", pages: ["home", "energy"] },
   { element: "mushroom-chips-card", name: "Mushroom", repo: "piitaya/lovelace-mushroom", pages: ["home"] },
-  { element: "navbar-card", name: "Navbar Card", repo: "joseluis9595/lovelace-navbar-card", pages: ["home", "baby", "cameras", "climate", "weather", "calendar", "timer", "shopping"] },
+  { element: "navbar-card", name: "Navbar Card", repo: "joseluis9595/lovelace-navbar-card", pages: ["home", "baby", "cameras", "climate", "weather", "calendar", "timer", "shopping", "energy"] },
   { element: "simple-timer-card", name: "Simple Timer Card", repo: "eyalgal/simple-timer-card", pages: ["timer"] },
-  { element: "bubble-card", name: "Bubble Card", repo: "Clooos/Bubble-Card", pages: ["home4", "climate"] },
+  { element: "bubble-card", name: "Bubble Card", repo: "Clooos/Bubble-Card", pages: ["home4", "climate", "energy"] },
   { element: "mini-graph-card", name: "Mini Graph Card", repo: "kalkih/mini-graph-card", pages: ["homegraph"] },
-  { element: "card-mod", name: "card-mod", repo: "thomasloven/lovelace-card-mod", pages: ["home", "weather", "calendar", "timer", "shopping"] },
+  { element: "card-mod", name: "card-mod", repo: "thomasloven/lovelace-card-mod", pages: ["home", "weather", "calendar", "timer", "shopping", "energy"] },
   { element: "calendar-card-pro", name: "Calendar Card Pro", repo: "alexpfau/calendar-card-pro", pages: ["calendar"] },
   { element: "advanced-camera-card", name: "Advanced Camera Card", repo: "dermotduffy/advanced-camera-card", pages: ["baby", "cameras"] },
 ];
@@ -141,15 +144,7 @@ const installed = (d, registry) => {
 // Sensors default to a graph (a plain sensor has nothing to adjust); numbers default to their value slider.
 const GRAPHABLE = ["sensor", "number", "input_number"];
 // On the Echo Show 5 only a sensor can be a graph: a number is always shown as its value.
-// With four cards there is no room for a graph (it needs a quadrant of its own, like the weather block), so every card shows its value.
-
-// Original configuration from TheStockPot with 4 cards
-/* export const canChooseDisplay = (b, device, layout) => {
-  const domain = String((b && b.entity) || "").split(".")[0];
-  return GRAPHABLE.includes(domain) && !(device === "echo_show_5" && domain !== "sensor") && layout !== "controls4";
-};*/
-
-// Replacing TheStockPot with 4 cards layout regarding graphs
+// With four or eight cards there is no room for a graph (it needs a quadrant of its own, like the weather block), so every card shows its value.
 export const canChooseDisplay = (b, device, layout) => {
   const domain = String((b && b.entity) || "").split(".")[0];
   return GRAPHABLE.includes(domain) && !(device === "echo_show_5" && domain !== "sensor") && layout !== "controls4" && layout !== "controls8";
@@ -191,7 +186,6 @@ export function uses12Hour(cfg, hass) {
   }
 }
 
-// export const HOME_LAYOUTS = ["clock", "controls", "controls3", "controls4"]; // the kinds of home screen
 export const HOME_LAYOUTS = ["clock", "controls", "controls3", "controls4", "controls8"]; // the kinds of home screen
 
 export function normaliseConfig(raw) {
@@ -213,6 +207,9 @@ export function normaliseConfig(raw) {
   h.screens = screens;
   h.layout = screens[0].layout;
   h.quick_buttons = screens[0].quick_buttons;
+  const en = cfg.pages.energy;
+  if (!ENERGY_COUNTS[en.layout]) en.layout = "4";
+  if (!Array.isArray(en.quick_buttons)) en.quick_buttons = [];
   return cfg;
 }
 
@@ -285,11 +282,13 @@ export function ksShortcutAction(cfg, hass, b) {
 }
 
 export function missingDependencies(cfg, registry = customElements) {
-  const enabled = Object.keys(cfg.pages).filter((p) => cfg.pages[p].enabled && !ksChosen(cfg, p));
+  const enabled = Object.keys(cfg.pages).filter((p) => cfg.pages[p].enabled && !ksChosen(cfg, p) && (p !== "energy" || cfg.device === "echo_show_8"));
   const screens = cfg.pages.home.screens || [{ layout: cfg.pages.home.layout, quick_buttons: cfg.pages.home.quick_buttons }];
   if (cfg.pages.home.enabled && screens.some((s) => s.layout in CARD_COUNTS)) enabled.push("home4");
   // a sensor or number shown as a graph among the controls of the block layouts needs the Mini Graph Card
   if (cfg.pages.home.enabled && screens.some((s) => s.layout in CARD_COUNTS && (s.quick_buttons || []).some((b) => displayOf(b, cfg.device, s.layout) === "graph" && !hasShortcut(cfg, b)))) enabled.push("homegraph");
+  const energySlots = ENERGY_COUNTS[cfg.pages.energy.layout] || 4;
+  if (cfg.pages.energy.enabled && cfg.device === "echo_show_8" && (cfg.pages.energy.quick_buttons || []).slice(0, energySlots).some((b) => b && b.entity && !hasShortcut(cfg, b) && displayOf(b, cfg.device, "energy") === "graph")) enabled.push("homegraph");
   return DEPENDENCIES.filter((d) => d.pages.some((p) => enabled.includes(p)) && !installed(d, registry) && !(d.element === "navbar-card" && cfg.navbar && cfg.navbar.hide));
 }
 
@@ -334,6 +333,7 @@ function buildNavbar(cfg, base, { autoPadding = true } = {}) {
   for (const key of pageOrder(cfg)) {
     const meta = PAGE_META[key];
     if (!cfg.pages[key].enabled) continue;
+    if (key === "energy" && cfg.device !== "echo_show_8") continue;
     if (KS_PAGES.includes(key) && ksChosen(cfg, key)) {
       // Kiosk Satellite's own view: the button runs an action instead of going to a page of this dashboard
       if (ksActive(cfg, key)) pages.push({ icon: meta.icon, label: cfg.show_labels ? meta.label : "", url: "", tap_action: ksAction(cfg, key) });
@@ -611,9 +611,7 @@ const vhs = (n, ts = 1) => Math.round(n * ts * 100) / 100 + "vh"; // a font size
 const tileStyles = (pal = DEFAULT_PALETTE, radius = TILE_RADIUS, block = false, ts = 1) => [
   `.bubble-button-container { background-color: ${panelBg(pal)} !important; }`,
   `.bubble-range-fill { background-color: ${solidBg(pal, pal.accent, 3)} !important; opacity: ${TILE_OPACITY} !important; filter: brightness(0.9); }`,
-//  `ha-card, .bubble-button-container, .bubble-background, .bubble-range-slider { border-radius: ${radius} !important; overflow: hidden; }`,
-//  ...(block === "narrow"
-`ha-card, .bubble-button-container, .bubble-background, .bubble-range-slider { border-radius: ${radius} !important; overflow: hidden; }`,
+  `ha-card, .bubble-button-container, .bubble-background, .bubble-range-slider { border-radius: ${radius} !important; overflow: hidden; }`,
   ...(block === "compact"
     ? [
         // compact block (four share a quadrant, 8 tiles total on the right): icon top left, name/state bottom left
@@ -658,8 +656,6 @@ const tileStyles = (pal = DEFAULT_PALETTE, radius = TILE_RADIUS, block = false, 
 ].join("\n");
 
 // A sensor's current value as a tile: the value large at the bottom right, under the icon and name of the block layout.
-//const valueTileCss = (block, ts = 1) => block === "narrow"
-//  ? `.bubble-state { font-size: ${vhs(4.8, ts)} !important; line-height: 1.1 !important; opacity: 1 !important; font-weight: 400 !important; }\n`
 const valueTileCss = (block, ts = 1) => block === "compact"
   ? `.bubble-name { -webkit-line-clamp: 1 !important; }\n.bubble-state { font-size: ${vhs(3.6, ts)} !important; line-height: 1.1 !important; opacity: 1 !important; font-weight: 400 !important; }\n`
   : block === "narrow"
@@ -680,17 +676,8 @@ function isDimmable(entity, hass) {
   return !(Array.isArray(modes) && modes.length === 1 && modes[0] === "onoff");
 }
 
-// Chooses how an entity is shown and operated:
-//   dimmable light, fan with speeds, cover with position, input_number/number -> slider
-//   on/off light, switch, input_boolean, automation ...                      -> toggle tile
-//   media player                                                             -> volume slider, tap plays/pauses
-//   climate (thermostat, electric blanket)                                   -> temperature slider, tap = on/off, icon = details
-//   scene, script, button                                                    -> tile that runs it
-//   anything else (sensor, lock, vacuum, weather ...)                        -> status tile, tap shows details
-// Hold always opens the entity's details. Unknown entities fall back to a plain toggle/details tile.
 // A weather block for the block layouts, after the Nest Hub's: condition at the top left, the icon on the left opposite the temperature on the right,
-// a thin line, then today's weekday on the left and the high and low on the right. It is Home Assistant's weather card
-// restyled (its daily forecast supplies the bottom row), as tall as `rows` Bubble rows, on a solid palette colour (the soft grey accent2).
+// a thin line, then today's weekday on the left and the high and low on the right.
 const weatherBlockCss = (rows, pal, radius) => [
   "ha-card {",
   `  background: ${solidBg(pal, pal.accent2)} !important;`,
@@ -767,12 +754,12 @@ const graphLineColor = (pal) => {
   return rgbHex(ink.map((v) => v + (255 - v) * 0.6));
 };
 
-function graphBlock(entity, name, rows, pal, radius, icon, viewH = 602, rowVh = BLOCK_ROW, gapVh = BLOCK_GAP) {
+function graphBlock(entity, name, rows, pal, radius, icon, viewH = 602, rowVh = BLOCK_ROW, gapVh = BLOCK_GAP, pointsPerHour = 2) {
   const card = {
     type: "custom:mini-graph-card",
     entities: [{ entity }],
     hours_to_show: 24,
-    points_per_hour: 2,
+    points_per_hour: pointsPerHour,
     height: Math.round(((rows * rowVh + (rows - 1) * gapVh) / 100) * viewH * 0.84), // px: about 84% of the block (195px on the Show 8)
     line_width: 3,
     line_color: graphLineColor(pal),
@@ -887,18 +874,8 @@ function tileFor(b, hass, pal = DEFAULT_PALETTE, { radius = TILE_RADIUS, rows = 
   const toggle = { action: "toggle" };
   const run = (service) => ({ action: "perform-action", perform_action: service, target: { entity_id: e } });
 
-/*  if (block && domain === "weather") return weatherBlock(e, rows, pal, radius);
-  if (block && displayOf(b, device, layout) === "graph") return graphBlock(e, b.name, rows, pal, radius, b.icon, viewH, rowVh, gapVh);
-  // a dimmable light: drag to dim, and a tap anywhere on the card (not only the icon) switches it on and off
-  if (domain === "light") return isDimmable(e, hass) ? button("slider", toggle, { button_action: { tap_action: toggle } }) : button("switch", toggle);
-  if (domain === "fan") return button(attrs.percentage !== undefined || feat & 1 ? "slider" : "switch", toggle);
-  if (domain === "cover") return button(feat & 4 ? "slider" : "state", toggle);
-  if (domain === "input_number" || domain === "number") return button("slider", more);
-  // volume slider; tap plays/pauses, hold opens the full player
-  // in the blocks: the full player in a slot of its own (b.media "wide", the default) or play/pause only (b.media "compact", or a narrow block)
-  if (block && domain === "media_player") return mediaBlock(b, rows, pal, radius, { wide: block !== "narrow" && b.media !== "compact", textScale }); */
   if (block && block !== "compact" && domain === "weather") return weatherBlock(e, rows, pal, radius);
-  if (block && block !== "compact" && displayOf(b, device, layout) === "graph") return graphBlock(e, b.name, rows, pal, radius, b.icon, viewH, rowVh, gapVh);
+  if (block && block !== "compact" && displayOf(b, device, layout) === "graph") return graphBlock(e, b.name, rows, pal, radius, b.icon, viewH, rowVh, gapVh, layout === "energy" ? 6 : 2);
   // a dimmable light: drag to dim, and a tap anywhere on the card (not only the icon) switches it on and off
   if (domain === "light") return isDimmable(e, hass) ? button("slider", toggle, { button_action: { tap_action: toggle } }) : button("switch", toggle);
   if (domain === "fan") return button(attrs.percentage !== undefined || feat & 1 ? "slider" : "switch", toggle);
@@ -948,24 +925,11 @@ function homePanel(cfg, base, missing, grid) {
   return view;
 }
 
-/* ---- Echo Show 8: a Nest Hub style grid of four quadrants (2 columns x 2 rows) ----
-     top left:  the time and date, centred in the quadrant
-     the other quadrants hold one or two block tiles each (reading order: top right, bottom left, bottom right;
-     with four buttons the bottom right holds two)
-     with only one or two buttons they all go in the right column and the time and date are centred vertically
-     in the left column.
-   Bubble Card tiles are `rows` x --row-height tall (plus the row gaps), so every height is set through rows:
-   a quadrant is 4 rows; two quadrants and the gap between them are as tall as the navbar. */
+/* ---- Echo Show 8: a Nest Hub style grid of four quadrants (2 columns x 2 rows) ---- */
 const BLOCK_RADIUS = "3vh";
-// Blocks are 4.5vh apart, and so are the blocks and the navbar. The space above, below and to the left of the block area
-// is 9vh.
-// Two quadrants and the gap between them are as tall as the navbar (81.5vh): 8 rows + 7 gaps.
 const BLOCK_GAP = 4.5; // vh
 const BLOCK_EDGE = 9; // vh
 const BLOCK_ROW = scaleN((81.5 - 7 * BLOCK_GAP) / 8); // vh
-// Without a navbar the edge around the blocks is half as wide, and the rows are taller so the blocks still fill the screen:
-// 8 rows and 7 gaps between the top and bottom edge.
-// With the navbar the blocks start a little closer to the top and left edge and sit closer together (less wasted space).
 const BLOCK_GAP_NAV = 3; // vh, between blocks (and to the navbar) when the navbar is shown
 const BLOCK_EDGE_NAV = 6; // vh, above, below and left of the blocks when the navbar is shown
 const blockGap = (noNavbar) => (noNavbar ? BLOCK_GAP : BLOCK_GAP_NAV);
@@ -979,8 +943,7 @@ const blocksCss = (noNavbar = false, rowVh = blockRowVh(noNavbar)) => [
   `  --stack-card-gap: ${blockGap(noNavbar)}vh;`,
   `  padding-top: ${blockEdge(noNavbar)}vh !important;`,
   `  padding-left: ${blockEdge(noNavbar)}vh !important;`,
-  `  padding-right: ${noNavbar ? blockEdge(true) : blockGap(false) + 0.6}vh !important; /* the gap to the navbar equals the gap between blocks (the navbar card sits a little closer than its box suggests); without a navbar both sides match */`,
-  // the grid stops 8px above the bottom of the screen, so the bottom padding is 8px less to make the top and bottom edges equal
+  `  padding-right: ${noNavbar ? blockEdge(true) : blockGap(false) + 0.6}vh !important;`,
   `  padding-bottom: calc(${blockEdge(noNavbar)}vh - 8px) !important;`,
   "}",
   "",
@@ -989,34 +952,25 @@ const blocksCss = (noNavbar = false, rowVh = blockRowVh(noNavbar)) => [
 function homeBlocksView(cfg, base, missing, hass, count) {
   const dev = DEVICES[cfg.device];
   const gapVh = blockGap(!!cfg.navbar.hide); const gap = { style: `:host { --grid-card-gap: ${gapVh}vh; --stack-card-gap: ${gapVh}vh; }\n` };
-  // The weather block always comes with the quick controls: it is the second block (after the first control), unless the
-  // user already added a weather entity as a control. It replaces the weather chip under the time.
-  // (no weather entity chosen: the first one Home Assistant has)
   const weatherEntity = cfg.pages.home.weather || Object.keys(hass?.states || {}).find((e) => e.startsWith("weather.")) || "";
-  // the screen only has room for dev.maxBlocks blocks in all, the weather block included (5 on both screens: the weather block and up to four controls)
   const limit = Math.min(count, Math.max(1, dev.maxBlocks - (weatherEntity ? 1 : 0)));
   const asked = quickButtons(cfg, limit, hass);
   const isWeatherCard = (b) => !b.tap_override && (b.entity || "").startsWith("weather.");
   const addWeather = !!weatherEntity && !(cfg.pages.home.quick_buttons || []).some((b) => (b.entity || "").startsWith("weather."));
-  // There are three quadrants besides the time. The weather block and a graph each need one of their own; other cards share one
-  // quadrant two at a time. When that cannot hold every card, the last graphs are shown as their value instead, so no card is dropped.
   const isGraph = (b) => !b.tap_override && displayOf(b, cfg.device, cfg.pages.home.layout) === "graph" && !isWeatherCard(b);
   const isMedia = (b) => !b.tap_override && (b.entity || "").startsWith("media_player.");
-  const isWideKind = (b) => isGraph(b) || isMedia(b); // these want a quadrant of their own
+  const isWideKind = (b) => isGraph(b) || isMedia(b);
   const wideCards = (addWeather ? 1 : 0) + asked.filter(isWeatherCard).length;
   const others = asked.length - asked.filter(isWeatherCard).length;
   let graphRoom = asked.filter(isWideKind).length;
   while (graphRoom > 0 && wideCards + graphRoom + Math.ceil((others - graphRoom) / 2) > 3) graphRoom--;
   let graphsSeen = 0;
-  // the ones that do not fit: a graph is shown as its value, a media player as play/pause only
   const buttons = asked.map((b) => (isWideKind(b) && ++graphsSeen > graphRoom ? (isMedia(b) ? { ...b, media: "compact" } : { ...b, display: "value" }) : b));
   const controls = quickButtonList(cfg, limit, hass, undefined, buttons);
   const n = controls.length + (addWeather ? 1 : 0);
-  // every block is 4 rows tall (one quadrant). There are at least two blocks: one control and the weather block.
   const rows = 4;
   const rowVh = blockRowVh(!!cfg.navbar.hide);
   const tiles = quickButtonList(cfg, limit, hass, () => ({ radius: BLOCK_RADIUS, rows, block: true, viewH: dev.viewH, textScale: dev.textScale, device: cfg.device, layout: cfg.pages.home.layout, rowVh, gapVh }), buttons);
-  // two blocks sharing a quadrant are narrow: the name goes to the bottom left, on up to two lines
   const narrowTiles = quickButtonList(cfg, limit, hass, () => ({ radius: BLOCK_RADIUS, rows, block: "narrow", viewH: dev.viewH, textScale: dev.textScale, device: cfg.device, layout: cfg.pages.home.layout, rowVh, gapVh }), buttons);
   const narrowOf = new Map(tiles.map((t, i) => [t, narrowTiles[i]]));
   const blocks = addWeather ? [...tiles.slice(0, 1), weatherBlock(weatherEntity, rows, cfg.palette, BLOCK_RADIUS), ...tiles.slice(1)] : tiles;
@@ -1027,15 +981,10 @@ function homeBlocksView(cfg, base, missing, hass, count) {
   const clock = { type: "vertical-stack", cards: clockCards, card_mod: { style: ":host { --stack-card-gap: 8px; }\n" } };
   const pair = (list) => (list.length > 1 ? { type: "grid", columns: 2, square: false, cards: list.map((t) => narrowOf.get(t) || t), card_mod: gap } : list[0]);
 
-  // The outer grid centres every cell vertically (#root align-items), so the clock is centred in its quadrant, or
-  // against the whole right column when that holds one or two tall buttons.
   let cells;
   if (n <= 2) {
     cells = [clock, { type: "vertical-stack", cards: blocks, card_mod: gap }];
   } else {
-    // reading order: top right, bottom left, bottom right; one or two blocks in each quadrant
-    // Weather and graph blocks are double wide, so each has a quadrant to itself: the weather block at the bottom left (under
-    // the time), graphs at the top right and then the bottom right. The controls share the quadrants that are left.
     const isWide = (t) => t.type === "weather-forecast" || t.type === "custom:mini-graph-card" || WIDE_BLOCKS.has(t);
     const wide = [...blocks.filter((t) => t.type === "weather-forecast"), ...blocks.filter((t) => t.type === "custom:mini-graph-card"), ...blocks.filter((t) => WIDE_BLOCKS.has(t))].slice(0, 3);
     if (wide.length) {
@@ -1065,10 +1014,6 @@ function homeBlocksView(cfg, base, missing, hass, count) {
   return homePanel(cfg, base, missing, grid);
 }
 
-// Clock and blocks: the Nest Hub style quadrant layout, on both screens.
-/*function homeControlsView(cfg, base, missing, hass, count) {
-  return homeBlocksView(cfg, base, missing, hass, count);
-}*/
 // Echo Show 8: clock top-left, weather bottom-left, 8 compact tiles (2x4) on the right.
 function homeBlocks8View(cfg, base, missing, hass, count) {
   const dev = DEVICES[cfg.device];
@@ -1285,10 +1230,7 @@ function camerasView(cfg, base) {
 
 /* ---- Climate: a pop-up opened from the navbar ---- */
 
-// Bubble Card pop-up (#climate) with the temperature, mode and fan controls. It is added to every page, so the
-// navbar's Climate button opens it on top of whatever page you are on.
 const CLIMATE_HASH = "#climate";
-
 const CLIMATE_MODES = ["heat_cool", "heat", "cool", "fan_only", "off"];
 
 function climatePopup(cfg, hass) {
@@ -1318,8 +1260,6 @@ function climatePopupLarge(cfg, hass) {
 function climatePopupSmall(cfg, hass) {
   const entity = cfg.pages.climate.entity;
   const attrs = hass?.states?.[entity]?.attributes || {};
-  // The thermostat is a Bubble Card climate card (temperature, +/- and on/off) with the mode and fan mode as selects to the
-  // right of it. Bubble draws the same card on every screen, so only the pop-up width differs.
   const select = (name, attribute) => ({ sub_button_type: "select", show_arrow: true, hide_when_parent_unavailable: true, show_background: true, show_icon: false, show_name: false, ...(attribute === "fan_modes" ? { show_state: false, show_attribute: true, attribute: "fan_mode" } : { show_state: true }), name, select_attribute: attribute });
   const group = [select("Mode", "hvac_modes"), ...(attrs.fan_modes ? [select("Fan", "fan_modes")] : [])];
   const climate = {
@@ -1328,11 +1268,8 @@ function climatePopupSmall(cfg, hass) {
     entity,
     main_buttons_position: "bottom",
     main_buttons_full_width: true,
-    // the mode and fan dropdowns: one under the other, each full width, inside this card
     sub_button: { bottom: group.map((b) => ({ name: b.name, buttons_layout: "inline", fill_width: true, group: [b] })) },
     grid_options: { rows: 4, columns: 12 },
-    // Bubble puts the dropdown row above the temperature buttons and side by side; here the temperature buttons come first and
-    // the dropdowns follow one under the other
     styles: [
       ".bubble-climate-container, .bubble-climate { height: 226px !important; }",
       ".bubble-buttons-container { height: 54px !important; }",
@@ -1344,7 +1281,6 @@ function climatePopupSmall(cfg, hass) {
       "",
     ].join("\n"),
   };
-  // a standalone Bubble Card pop-up (Bubble Card 3.2+): its cards live inside it, no vertical-stack needed
   return { type: "custom:bubble-card", card_type: "pop-up", hash: CLIMATE_HASH, entity, name: attrs.friendly_name || "Climate", icon: "mdi:fan", close_by_clicking_outside: true, bg_opacity: 92, bg_blur: 16, width_desktop: "600px", margin_top_desktop: "3vh", cards: [climate] };
 }
 
@@ -1364,19 +1300,6 @@ function attachClimatePopup(node, popup) {
 
 /* ---- Weather ---- */
 
-// Based on View Assist's weather view: one full-screen weather-forecast card with a huge
-// condition + temperature and a large daily forecast row, all sized in vh/vw. Like the Home page
-// the card itself is invisible: the chosen background shows through with just text and icons on
-// top. View Assist's own plumbing (satellite entity, status icons, hold actions) is left out so
-// it works with or without View Assist.
-//
-// The selectors target the current Home Assistant forecast card (ha-card.regular.short with
-// div.content / div.info / div.forecast / div.forecast-item) - checked against a real Echo Show 5.
-// Layout rules need !important because the card's own ha-card.short rules are more specific.
-// Layout (like a smart display's weather screen): condition and place top left, a huge temperature top right, and
-// a forecast row along the bottom where each day shows its temperatures above its icon and name.
-// The condition ("Partly cloudy") is large, so it shrinks when it gets too long for the room next to the temperature. The size is worked out
-// live (card-mod template) from the length of the condition's name, which changes as the weather does. `room` is the width available in vh.
 const CONDITION_LENGTHS = { "clear-night": 12, cloudy: 6, exceptional: 11, fog: 3, hail: 4, lightning: 9, "lightning-rainy": 16, partlycloudy: 13, pouring: 7, rainy: 5, snowy: 5, "snowy-rainy": 12, sunny: 5, windy: 5, "windy-variant": 13 };
 const conditionFontRule = (entity, room) => {
   if (!entity) return "";
@@ -1398,10 +1321,10 @@ const weatherCss = (days, pal = DEFAULT_PALETTE, { entity = "", room = 0 } = {})
   "}",
   "ha-card div.content { display: block !important; padding: 0 !important; box-sizing: border-box !important; }",
   "ha-card div.icon-image { display: none !important; }",
-  "ha-card div.info { display: flex !important; justify-content: space-between !important; align-items: flex-start !important; overflow: visible !important; width: 100% !important; box-sizing: border-box !important; padding: 0 1vw !important; /* the same inset as the forecast row below */ }",
+  "ha-card div.info { display: flex !important; justify-content: space-between !important; align-items: flex-start !important; overflow: visible !important; width: 100% !important; box-sizing: border-box !important; padding: 0 1vw !important; }",
   "ha-card div.info div.state { font-size: 13.5vh !important; line-height: 1.1 !important; }",
   "ha-card div.info div.name { display: block !important; font-size: 4.5vh !important; opacity: 0.8; }",
-  "ha-card div.temp-attribute { text-align: left !important; padding: 0 !important; /* the high / low line starts under the first digit */ }",
+  "ha-card div.temp-attribute { text-align: left !important; padding: 0 !important; }",
   "ha-card div.temp-attribute .temp { font-size: 22vh !important; line-height: 1 !important; padding-bottom: 0 !important; }",
   "ha-card div.temp-attribute .temp span { font-size: 6vh !important; margin-left: 0.5vh !important; vertical-align: top !important; line-height: 1.6 !important; }",
   `ha-card div.temp-attribute .attribute { font-size: 4.5vh !important; color: ${pal.text} !important; opacity: 0.75; }`,
@@ -1417,11 +1340,9 @@ const weatherCss = (days, pal = DEFAULT_PALETTE, { entity = "", room = 0 } = {})
   "",
 ].join("\n");
 
-// The multiplier for the weather page's padding: with the navbar the margins are smaller (like the Home blocks), without it they stay at the full size.
 const WEATHER_NAVBAR_PAD = 0.7;
 const weatherPad = (cfg, dev) => (dev.pad || 1) * (cfg.navbar.hide ? 1 : WEATHER_NAVBAR_PAD);
 
-// The width (in vh) the condition can use beside the temperature: the screen width less the page padding, the navbar gap and the temperature (about 72vh, with a margin).
 function weatherRoom(cfg, dev) {
   const [w, h] = String(dev.aspect).split(":").map(Number);
   const side = 2 * 5 * weatherPad(cfg, dev) + (cfg.navbar.hide ? 0 : dev.navGap || 0); // vw
@@ -1451,10 +1372,8 @@ function weatherView(cfg, base) {
   return view;
 }
 
-/* ---- Calendar, Timer, Shopping list (all built-in cards) ---- */
+/* ---- Calendar, Timer, Shopping list, Energy ---- */
 
-// Shared look: an invisible full-screen card so the chosen background shows through (like Home).
-// Home Assistant's own rules on ha-card are more specific, hence the !important.
 const FULLSCREEN_CARD_CSS = [
   "ha-card {",
   "  background: transparent !important;",
@@ -1478,8 +1397,6 @@ function fullScreenView(cfg, base, { path, title, card }) {
   return view;
 }
 
-// Calendar Card Pro: a list of the next few days with a countdown and progress bar for the current event. The
-// card is drawn on an invisible, padded full-screen panel (like the other pages) using the card's own CSS variables.
 function calendarView(cfg, base) {
   const c = cfg.pages.calendar;
   const entities = c.entities
@@ -1489,7 +1406,7 @@ function calendarView(cfg, base) {
   const card = {
     type: "custom:calendar-card-pro",
     config_version: 5,
-    days_to_show: c.days || 14, // as many as fit: the CSS below clips whole days that do not fit the screen
+    days_to_show: c.days || 14,
     filter_duplicates: true,
     show_empty_today: true,
     show_countdown: "once_per_day",
@@ -1498,7 +1415,6 @@ function calendarView(cfg, base) {
     show_end_time: false,
     scroll_long_titles: true,
     event_gap: "4px",
-    // sizes in vh so the list fills the screen the same way on every Echo
     background_color: "transparent",
     accent_color: cfg.palette.accent,
     today_indicator_color: cfg.palette.accent,
@@ -1527,11 +1443,9 @@ function calendarView(cfg, base) {
         "  height: calc(100vh - 8px) !important;",
         "  box-sizing: border-box !important;",
         "  overflow: hidden !important; /* nothing scrolls */",
-        "  padding: 6vh 1.5vw 6vh 3vw !important; /* little side padding: the list uses the width up to the navbar */",
+        "  padding: 6vh 1.5vw 6vh 3vw !important;",
         "  justify-content: center !important;",
         "}",
-        // The days sit in one column that is exactly as tall as the screen allows and is centred in it. Days that do not
-        // fit wrap into a second column to the right, which is clipped, so only whole days that fit are shown.
         "ha-card div.content-container { display: flex !important; flex-flow: column wrap !important; align-content: flex-start !important; justify-content: center !important; height: 100% !important; overflow: hidden !important; }",
         "ha-card div.content-container table.day-table { width: 100% !important; flex: none !important; }",
         "",
@@ -1541,11 +1455,8 @@ function calendarView(cfg, base) {
   return fullScreenView(cfg, base, { path: PAGE_META.calendar.path, title: "Calendar", card });
 }
 
-// Shopping list styled like the tiles: a large pill-shaped add box and rounded rows on translucent palette panels,
-// no "Active" heading. Selectors checked against the HA todo-list card (ha-input exposes its parts).
 const shoppingCss = (pal = DEFAULT_PALETTE, dev = {}) => {
   const panel = panelBg(pal);
-  // the left gap to the screen edge matches the right gap to the navbar (2vw scaled by the device, plus the navbar gap)
   const side = +((2 * (dev.pad || 1)) + (dev.navGap || 0)).toFixed(2);
   return [
     "",
@@ -1577,11 +1488,47 @@ function shoppingView(cfg, base) {
   return fullScreenView(cfg, base, { path: PAGE_META.shopping.path, title: "Shopping", card });
 }
 
-// The Timer page uses the Simple Timer Card (Marketplace), which shows timers from Google/Alexa-style voice
-// assistants and optional timer helpers, with quick-start buttons. It is shown as a list (one row per
-// timer: icon, name, time, progress bar) and restyled like the other pages: invisible card on the
-// chosen background, with a full-width row of large quick-start tiles. Selectors checked against the real card on an
-// Echo Show 5.
+// Echo Show 8 Energy page: 1 full-screen card, 2 tall side-by-side cards, or 4 quadrant cards (all graph-capable).
+function energyView(cfg, base, missing, hass) {
+  const dev = DEVICES[cfg.device];
+  const noNav = !!cfg.navbar.hide;
+  const gapVh = blockGap(noNav);
+  const rowVh = blockRowVh(noNav);
+  const layoutKey = ENERGY_COUNTS[cfg.pages.energy.layout] ? cfg.pages.energy.layout : "4";
+  const count = ENERGY_COUNTS[layoutKey];
+  const rows = count === 4 ? 4 : 8;
+  const columns = count === 1 ? 1 : 2;
+  const rawList = (cfg.pages.energy.quick_buttons || []).slice(0, count).map((b) => ({ ...b, tap_override: ksShortcutAction(cfg, hass, b) }));
+  const cards = Array.from({ length: count }, (_, i) => {
+    const b = rawList[i];
+    if (!b || (!b.entity && !b.tap_override)) return { type: "custom:mushroom-empty-card" };
+    return quickTileFor(b, hass, cfg.palette, {
+      radius: BLOCK_RADIUS,
+      rows,
+      block: true,
+      viewH: dev.viewH,
+      textScale: dev.textScale,
+      device: cfg.device,
+      layout: "energy",
+      rowVh,
+      gapVh,
+    });
+  });
+  const grid = {
+    type: "grid",
+    columns,
+    square: false,
+    cards,
+    card_mod: { style: homeGridCss(dev.pad, noNav ? 0 : dev.navGap) + blocksCss(noNav, rowVh) },
+  };
+  const stack = [grid, buildNavbar(cfg, base)];
+  if (missing.length) stack.unshift(missingCard(missing));
+  const view = { type: "panel", path: PAGE_META.energy.path, title: PAGE_META.energy.label, cards: [{ type: "vertical-stack", cards: stack }] };
+  const bg = backgroundFor(cfg);
+  if (bg) view.background = bg;
+  return view;
+}
+
 const TIMER_CARD_CSS_TEMPLATE = [
   "ha-card {",
   "  background: transparent !important;",
@@ -1590,30 +1537,23 @@ const TIMER_CARD_CSS_TEMPLATE = [
   "  height: calc(100vh - 8px) !important;",
   "  box-sizing: border-box !important;",
   "  display: flex !important;",
-  "  align-items: center !important; /* centred while idle and while timers are running */",
+  "  align-items: center !important;",
   "  padding: 6vh 6vw !important;",
   "}",
   "ha-card div.grid { width: 100% !important; }",
   "ha-card div.card { background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important; }",
   "ha-card .active-head { flex-direction: column !important; align-items: stretch !important; gap: 2vh !important; height: auto !important; padding: 0 !important; }",
-  "/* no \"Active Timers\" heading: the running timers speak for themselves */",
   "ha-card .active-head h4 { display: none !important; }",
   "ha-card .header-actions { display: grid !important; grid-template-columns: repeat(5, 1fr) !important; gap: 1.5vh !important; width: 100% !important; }",
-  "/* smaller buttons while a timer is running */",
   "ha-card .header-actions .btn { font-size: 4vh !important; font-weight: 600 !important; height: 9vh !important; min-height: 9vh !important; padding: 0 !important; border-radius: 3vh !important; justify-content: center !important; }",
   "ha-card ul.list { margin-top: 3vh !important; }",
-  "/* the card uses a different layout (.nt-h) while no timer is running, which is most of the time */",
   "ha-card .nt-h .row { flex-direction: column !important; align-items: stretch !important; gap: 4vh !important; height: auto !important; }",
-  "/* while idle, the quick-start buttons are a grid centred on the screen, with Custom double wide at the bottom */",
   "ha-card .nt-h .row > div:last-child { display: grid !important; grid-template-columns: repeat(2, 1fr) !important; gap: 2vh !important; width: 50% !important; margin: 0 auto !important; }",
   "ha-card .nt-h .btn { font-size: 6vh !important; font-weight: 600 !important; height: 14vh !important; min-height: 14vh !important; padding: 0 !important; border-radius: 4.5vh !important; justify-content: center !important; }",
   "ha-card .nt-h .btn.btn-ghost { grid-column: span 2 !important; }",
-  "/* colours taken from the background picture: tan for the timers, taupe for Custom */",
   "ha-card .nt-h .btn.btn-preset, ha-card .header-actions .btn.btn-preset { background: {{accent}} !important; color: {{ink}} !important; border: none !important; }",
   "ha-card .nt-h .btn.btn-ghost, ha-card .header-actions .btn.btn-ghost { background: {{accent2}} !important; color: {{ink}} !important; border: none !important; }",
-  "/* no \"No Timers / Click to start\" header: just the quick-start tiles */",
   "ha-card .nt-h .card-content { display: none !important; }",
-  "/* a running timer: large name, time and progress bar, with big pause/cancel buttons */",
   "ha-card li.item.bar .row { align-items: center !important; gap: 2.5vh !important; min-height: 16vh !important; }",
   "ha-card li.item.bar .icon-wrap { display: none !important; }",
   "ha-card li.item.bar .title { font-size: 6vh !important; font-weight: 500 !important; line-height: 1.2 !important; height: auto !important; overflow: visible !important; }",
@@ -1624,14 +1564,12 @@ const TIMER_CARD_CSS_TEMPLATE = [
   "ha-card li.item.bar .actions { gap: 1.5vh !important; }",
   "ha-card li.item.bar .action-btn { width: 11vh !important; height: 11vh !important; }",
   "ha-card li.item.bar .action-btn ha-icon { --mdc-icon-size: 7vh; width: 7vh; height: 7vh; }",
-  "/* a finished timer (Time's up!) is a different row: stack the name over the message and enlarge Snooze/Dismiss */",
   "ha-card li.card.item.bar { background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important; }",
   "ha-card li.item.bar .row { height: auto !important; min-height: 16vh !important; align-items: center !important; }",
   "ha-card li.item.bar .info { height: auto !important; display: flex !important; flex-direction: column !important; gap: 0.5vh !important; flex: 1 !important; }",
   "ha-card li.item.bar .status.up { font-size: 5vh !important; font-weight: 600 !important; opacity: 1 !important; }",
   "ha-card li.item.bar .chips { display: flex !important; gap: 1.5vh !important; }",
   "ha-card li.item.bar .chip { font-size: 4.2vh !important; min-height: 11vh !important; padding: 0 3.5vh !important; border-radius: 5.5vh !important; background: rgba(0, 0, 0, 0.3) !important; }",
-  "/* custom timer picker (only while open, i.e. .card.expanded, or .card-show .active-picker while timers exist; otherwise the card keeps it hidden): time controls on the left, name field and Cancel/Start on the right so Start is always on screen */",
   "ha-card .card.expanded .picker { display: grid !important; grid-template-columns: 1fr 1fr !important; column-gap: 4vw !important; row-gap: 3vh !important; align-items: center !important; margin-top: 3vh !important; }",
   "ha-card .card.expanded .picker .duration-entry { grid-column: 1 !important; grid-row: 1 / span 2 !important; }",
   "ha-card .card.expanded .picker input.text-input { grid-column: 2 !important; grid-row: 1 !important; align-self: end !important; width: 100% !important; box-sizing: border-box !important; font-size: 4vh !important; height: 11vh !important; }",
@@ -1646,7 +1584,6 @@ const TIMER_CARD_CSS_TEMPLATE = [
   "ha-card .card-show .active-picker .picker-actions .btn { flex: 1 !important; height: 14vh !important; min-height: 14vh !important; font-size: 4.5vh !important; border-radius: 4vh !important; }",
   "ha-card .card-show .active-picker .buttons-grid .btn { height: 11vh !important; min-height: 11vh !important; font-size: 4vh !important; }",
   "ha-card .card-show .active-picker .display { font-size: 8vh !important; }",
-  "/* the custom timer dialog uses the same colours: tan buttons, taupe Cancel, brown name field */",
   "ha-card .card.expanded .picker .btn, ha-card .card-show .active-picker .btn { background: {{accent}} !important; color: {{ink}} !important; border: none !important; }",
   "ha-card .card.expanded .picker .btn.btn-ghost, ha-card .card-show .active-picker .btn.btn-ghost { background: {{accent2}} !important; }",
   "ha-card .card.expanded .picker input.text-input, ha-card .card-show .active-picker input.text-input { background: {{track}} !important; color: {{text}} !important; border: none !important; }",
@@ -1694,7 +1631,7 @@ async function settleMissing(cfg, timeoutMs = 4000) {
   return missingDependencies(cfg);
 }
 
-// Scales the vh/vw values of the top-level `padding:` declarations in every page's card_mod CSS (not the Home
+// Scales the vh/vw values of the top-level `padding:` declarations in every page's card_mod CSS (not the Home/Energy
 // tile layouts, which size themselves, and not nested rules such as buttons or list rows).
 function scalePagePadding(node, pad, gap = 0) {
   if (Array.isArray(node)) return node.forEach((n) => scalePagePadding(n, pad, gap));
@@ -1707,7 +1644,6 @@ function scalePagePadding(node, pad, gap = 0) {
         const [top, right = top, bottom = top, left = right] = t;
         const sc = (x) => x.replace(/^(\d*\.?\d+)(vh|vw)$/, (y, n, u) => scaleN(parseFloat(n) * pad) + u);
         const r = sc(right);
-        // extra room between the content and the navbar on the right
         const rg = !gap ? r : /^\d*\.?\d+vw$/.test(r) ? scaleN(parseFloat(r) + gap) + "vw" : r === "0" ? gap + "vw" : `calc(${r} + ${gap}vw)`;
         return nl + head + " " + [sc(top), rg, sc(bottom), sc(left)].join(" ") + imp;
       });
@@ -1738,14 +1674,12 @@ export function generateDashboard(rawConfig, hass, missingOverride, palette) {
     return result;
   }
 
-  cfg.palette = applyPaletteOverride(palette || palettePreset(cfg), cfg.palette_override); // colours picked from the background (or chosen by the user), used by every page
-  // a built-in Kiosk Satellite page without its entity picked: look it up on the Kiosk Satellite device
+  cfg.palette = applyPaletteOverride(palette || palettePreset(cfg), cfg.palette_override);
   if (cfg.kiosk_satellite.enabled && ksRef(cfg.kiosk_satellite)) {
     const found = kioskEntities(hass, ksRef(cfg.kiosk_satellite));
     if (ksChosen(cfg, "calendar")) cfg.pages.calendar.ks_entity = ksPick(hass, cfg.pages.calendar.ks_entity, found.calendar);
     if (ksChosen(cfg, "cameras")) cfg.pages.cameras.ks_entity = ksPick(hass, cfg.pages.cameras.ks_entity, found.buttons.find((b) => /camera/.test(b)) || found.buttons[0] || "");
   }
-  // the navbar's Kiosk Satellite shortcuts, each with the action its button runs
   cfg._navShortcuts = cfg.kiosk_satellite.enabled && !cfg.navbar.hide
     ? (cfg.navbar.shortcuts || [])
         .map((sc) => {
@@ -1760,7 +1694,6 @@ export function generateDashboard(rawConfig, hass, missingOverride, palette) {
   const p = cfg.pages;
 
   if (p.home.enabled) {
-    // one view per home screen: the first is "Home", the others "Home 2", "Home 3"...
     (p.home.screens || [{ layout: p.home.layout, quick_buttons: p.home.quick_buttons }]).forEach((s, i) => {
       const screenCfg = { ...cfg, pages: { ...cfg.pages, home: { ...p.home, layout: s.layout, quick_buttons: s.quick_buttons } } };
       const view = homeView(screenCfg, base, missing, hass);
@@ -1768,48 +1701,44 @@ export function generateDashboard(rawConfig, hass, missingOverride, palette) {
       result.views.push(view);
     });
   }
-  // Camera pages are full-screen live video, so they get no background.
   if (p.baby.enabled && p.baby.camera) result.views.push(babyView(cfg, base));
   if (p.cameras.enabled && !ksChosen(cfg, "cameras") && p.cameras.cameras.some((c) => c.entity)) result.views.push(camerasView(cfg, base));
   if (p.weather.enabled && (p.weather.entity || p.home.weather)) result.views.push(weatherView(cfg, base, hass));
   if (p.calendar.enabled && !ksChosen(cfg, "calendar") && p.calendar.entities.some((e) => (typeof e === "string" ? e : e.entity))) result.views.push(calendarView(cfg, base));
   if (p.timer.enabled && !ksChosen(cfg, "timer")) result.views.push(timerView(cfg, base, cfg.palette));
   if (p.shopping.enabled && p.shopping.entity) result.views.push(shoppingView(cfg, base));
-  // the views follow the chosen page order (this is also the order of swiping between them)
+  if (p.energy.enabled && cfg.device === "echo_show_8") result.views.push(energyView(cfg, base, missing, hass));
+
   const viewRank = (v) => {
-    const extra = /^home-(\d+)$/.exec(v.path); // the other home screens follow Home
+    const extra = /^home-(\d+)$/.exec(v.path);
     return pageOrder(cfg).findIndex((k) => PAGE_META[k].path === (extra ? PAGE_META.home.path : v.path)) + (extra ? parseInt(extra[1], 10) / 100 : 0);
   };
   result.views.sort((a, b) => viewRank(a) - viewRank(b));
   result.views.push(setupView());
 
   const noNavbar = !!cfg.navbar.hide;
-  // The climate pop-up is opened from the navbar, so without a navbar it is not added (add the thermostat as a Home control).
   if (p.climate.enabled && p.climate.entity && !noNavbar) {
     for (const v of result.views) if (v.path !== "setup") attachClimatePopup(v, climatePopup(cfg, hass));
   }
   if (noNavbar) {
     result.views = result.views.map(stripNavbar);
-    // swipe left/right moves between the pages (hass-swipe-navigation reads this from the dashboard config)
     result.swipe_nav = { enable: true, animate: "swipe", animate_duration: 200, wrap: true, skip_tabs: "" };
   }
 
-  const pad = (DEVICES[cfg.device].pad || 1) * (noNavbar ? 0.5 : 1); // without a navbar the padding around the pages is halved
+  const pad = (DEVICES[cfg.device].pad || 1) * (noNavbar ? 0.5 : 1);
   const gap = noNavbar ? 0 : DEVICES[cfg.device].navGap || 0;
-  // the weather page keeps its full padding without a navbar: its big temperature would otherwise touch the screen edge
   const full = weatherPad(cfg, DEVICES[cfg.device]);
   const isWx = (v) => v.path === PAGE_META.weather.path;
-  if (pad !== 1 || gap) scalePagePadding(result.views.filter((v) => !/^home(-\d+)?$/.test(v.path) && !isWx(v)), pad, gap);
+  const isGridBlocks = (v) => /^home(-\d+)?$/.test(v.path) || v.path === PAGE_META.energy.path;
+  if (pad !== 1 || gap) scalePagePadding(result.views.filter((v) => !isGridBlocks(v) && !isWx(v)), pad, gap);
   if (full !== 1 || gap) scalePagePadding(result.views.filter(isWx), full, gap);
 
-  // the header is only hidden on narrow screens (the Echos), so a desktop browser still shows it
   if (cfg.kiosk.hide_header) {
     const users = String(cfg.kiosk.header_users || "")
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
     result.kiosk_mode = { user_settings: [{ mediaquery: KIOSK_MEDIAQUERY, hide_header: true }] };
-    // the listed users still see the header (a later setting wins)
     if (users.length) result.kiosk_mode.user_settings.push({ users, hide_header: false });
   }
   return result;
@@ -1849,10 +1778,36 @@ const LABELS = {
   icon: "Icon (optional)",
 };
 
-// Small pictures of the Home page with and without the navbar, shown on the Navigation step (embedded: the Marketplace installs a single file).
-const NAVBAR_SHOTS = {"echo_show_8": {"on": "data:image/jpeg;base64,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", "off": "data:image/jpeg;base64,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"}, "echo_show_5": {"on": "data:image/jpeg;base64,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", "off": "data:image/jpeg;base64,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"}};
+// Compact inline SVG previews for the Navigation step (with and without navbar).
+const navPreview = (w, h, withNav) => {
+  const navW = withNav ? 18 : 0;
+  const contentW = w - 16 - (withNav ? navW + 6 : 0);
+  const colW = Math.round((contentW - 6) / 2);
+  const rowH = Math.round((h - 22) / 2);
+  const nav = withNav
+    ? `<rect x='${w - navW - 6}' y='8' width='${navW}' height='${h - 16}' rx='5' fill='%231e2228' stroke='%234a525e' stroke-width='1'/>` +
+      `<circle cx='${w - navW / 2 - 6}' cy='20' r='3.5' fill='%23bd9d89'/>` +
+      `<circle cx='${w - navW / 2 - 6}' cy='${Math.round(h / 2)}' r='3.5' fill='%238892a0'/>` +
+      `<circle cx='${w - navW / 2 - 6}' cy='${h - 20}' r='3.5' fill='%238892a0'/>`
+    : "";
+  const svg =
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'>` +
+    `<rect width='${w}' height='${h}' rx='8' fill='%232e2620'/>` +
+    `<text x='${8 + colW / 2}' y='${8 + rowH / 2 + 5}' text-anchor='middle' font-family='sans-serif' font-size='16' fill='%23f3e9e2'>12:45</text>` +
+    `<rect x='8' y='${14 + rowH}' width='${colW}' height='${rowH}' rx='5' fill='%23806f62'/>` +
+    `<rect x='${14 + colW}' y='8' width='${colW}' height='${rowH}' rx='5' fill='%2342342d'/>` +
+    `<rect x='${14 + colW}' y='${14 + rowH}' width='${colW}' height='${rowH}' rx='5' fill='%2342342d'/>` +
+    nav +
+    `</svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+};
 
-const PAGE_ORDER = ["home", "baby", "cameras", "climate", "weather", "calendar", "timer", "shopping"];
+const NAVBAR_SHOTS = {
+  echo_show_8: { on: navPreview(160, 100, true), off: navPreview(160, 100, false) },
+  echo_show_5: { on: navPreview(160, 80, true), off: navPreview(160, 80, false) },
+};
+
+const PAGE_ORDER = ["home", "baby", "cameras", "climate", "weather", "calendar", "timer", "shopping", "energy"];
 const PAGE_INFO = {
   home: { title: "Home", icon: "mdi:home", desc: "Clock and date, optionally with cards for your lights, sensors and more." },
   baby: { title: "Baby monitor", icon: "mdi:baby-carriage", desc: "Full-screen live view of one camera." },
@@ -1862,6 +1817,7 @@ const PAGE_INFO = {
   calendar: { title: "Calendar", icon: "mdi:calendar", desc: "The next few days of events, with a countdown to the current one." },
   timer: { title: "Timer", icon: "mdi:timer-outline", desc: "Kitchen timers, including quick start timers" },
   shopping: { title: "Shopping list", icon: "mdi:cart-outline", desc: "Your to-do / shopping list." },
+  energy: { title: "Energy", icon: "mdi:solar-panel", desc: "Large cards or 24-hour graphs for your solar and energy sensors (Echo Show 8)." },
 };
 
 const STEP_INFO = {
@@ -1878,6 +1834,7 @@ const STEP_INFO = {
   calendar: ["Calendar page", "Choose the calendars to show."],
   timer: ["Timer page", "Voice timers and quick-start buttons."],
   shopping: ["Shopping list page", "Choose the list to show."],
+  energy: ["Energy page", "Choose 1, 2 or 4 cards for your solar and energy sensors."],
   navbar: ["Navigation", "Choose how people move between pages."],
   kiosk: ["Visual settings", "Hide the Home Assistant header."],
   review: ["All set", "Review your choices and finish."],
@@ -1953,7 +1910,6 @@ const PALETTE_INFO = {
   text: ["Text", "Text and icons on the blocks"],
 };
 
-// A config as text for comparing two of them: the same whatever order the keys are in.
 const configSignature = (cfg) => {
   const sort = (v) => (Array.isArray(v) ? v.map(sort) : isObj(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort(v[k])])) : v);
   return JSON.stringify(sort(JSON.parse(JSON.stringify(cfg))));
@@ -1978,14 +1934,11 @@ class BedsideClockEditor extends HTMLElement {
   }
 
   setConfig(config) {
-    // Called with the card config when used as a card, or the strategy config when used as the editor.
     if (config && config.type === "custom:bedside-clock-setup-card") {
       this._standalone = true;
       this._config = normaliseConfig(this._saved || {});
     } else {
       const next = normaliseConfig(config);
-      // The dashboard editor hands back the config we just sent it. Drawing the page again for that would drop the cursor from the
-      // box being typed in, so an echo of exactly what we last sent is ignored.
       if (this._rendered && this._lastSent && configSignature(next) === this._lastSent) return;
       this._config = next;
     }
@@ -2032,16 +1985,15 @@ class BedsideClockEditor extends HTMLElement {
   }
 
   _emit() {
-    // a copy of its own, so later edits here never change a config Home Assistant already has
     const config = JSON.parse(JSON.stringify({ type: STRATEGY_TYPE, ...this._config, configured: true }));
-    this._lastSent = configSignature(normaliseConfig(config)); // so an echo of it from the editor can be recognised
+    this._lastSent = configSignature(normaliseConfig(config));
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
   }
 
   _change(mutator, rerender = false) {
     mutator(this._config);
     const h = this._config.pages.home;
-    if (h.screens && h.screens.length) { h.layout = h.screens[0].layout; h.quick_buttons = h.screens[0].quick_buttons; } // layout and quick_buttons mirror the first home screen
+    if (h.screens && h.screens.length) { h.layout = h.screens[0].layout; h.quick_buttons = h.screens[0].quick_buttons; }
     this._emit();
     if (rerender) this._render();
   }
@@ -2057,7 +2009,7 @@ class BedsideClockEditor extends HTMLElement {
       "navbar",
       "background",
       "pages",
-      ...pageOrder(this._config).filter((k) => p[k].enabled),
+      ...pageOrder(this._config).filter((k) => p[k].enabled && (k !== "energy" || this._config.device === "echo_show_8")),
       "kiosk",
       "review",
     ];
@@ -2066,7 +2018,7 @@ class BedsideClockEditor extends HTMLElement {
   _validate(id) {
     const c = this._config;
     if (id === "background" && c.background === "custom" && !c.custom_background) return "Enter an image URL, or choose a gradient.";
-    if (id === "pages" && !PAGE_ORDER.some((k) => c.pages[k].enabled)) return "Turn on at least one page.";
+    if (id === "pages" && !PAGE_ORDER.some((k) => c.pages[k].enabled && (k !== "energy" || c.device === "echo_show_8"))) return "Turn on at least one page.";
     if (id === "satellite" && c.kiosk_satellite.enabled && !ksRef(c.kiosk_satellite)) return "Choose your Kiosk Satellite device.";
     if (id === "cameras" && ksChosen(c, "cameras")) return c.pages.cameras.ks_entity ? "" : "Choose the Kiosk Satellite button that shows your camera view.";
     if (id === "calendar" && ksChosen(c, "calendar")) return c.pages.calendar.ks_entity ? "" : "Choose the Kiosk Satellite Calendar view entity.";
@@ -2079,7 +2031,6 @@ class BedsideClockEditor extends HTMLElement {
     return "";
   }
 
-  // The first time through the steps go in order; once the dashboard has been set up, any step can be opened to change a setting.
   _canJump(i) {
     return i <= this._maxStep || !!this._config.configured;
   }
@@ -2156,7 +2107,6 @@ class BedsideClockEditor extends HTMLElement {
     const root = this._el("div", "bc", undefined, this);
     this._el("style", "", EDITOR_CSS, root);
 
-    // progress
     const prog = this._el("div", "progress", undefined, root);
     steps.forEach((s, i) => {
       const cls = "dot" + (i === this._step ? " current" : i < this._step ? " done" : "") + (this._canJump(i) ? " visited" : "");
@@ -2179,7 +2129,6 @@ class BedsideClockEditor extends HTMLElement {
     this["_step_" + id](body);
     if (this._error) this._el("p", "err", this._error, body);
 
-    // footer
     const foot = this._el("div", "footer", undefined, root);
     if (this._step > 0) this._button(foot, "Back", () => this._go(-1));
     else this._el("span", "", "", foot);
@@ -2219,7 +2168,6 @@ class BedsideClockEditor extends HTMLElement {
         a.target = "_blank";
         a.rel = "noreferrer";
         a.title = "Open " + g.name + " in the Marketplace";
-        // mdi:open-in-new, inline so it shows without waiting for ha-icon
         a.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z"/></svg>');
       }
       this._el("span", "chip " + (ok ? "ok" : "bad"), ok ? "Installed" : wrong ? "Wrong card" : "Not installed", right);
@@ -2282,7 +2230,6 @@ class BedsideClockEditor extends HTMLElement {
     ).style.marginTop = "16px";
   }
 
-  // The colours picked from the background (read from the image, or taken from the gradient), each with a colour picker to change it.
   _paletteSection(body) {
     const c = this._config;
     this._palBox = null;
@@ -2319,6 +2266,7 @@ class BedsideClockEditor extends HTMLElement {
   _step_pages(body) {
     const grid = this._el("div", "tiles", undefined, body);
     for (const k of PAGE_ORDER) {
+      if (k === "energy" && this._config.device !== "echo_show_8") continue;
       const info = PAGE_INFO[k];
       const on = this._config.pages[k].enabled;
       this._tile(grid, on, () => this._change((c) => (c.pages[k].enabled = !on), true), (t) => {
@@ -2329,8 +2277,7 @@ class BedsideClockEditor extends HTMLElement {
         this._el("div", "d", info.desc, t);
       });
     }
-    // the order of the chosen pages: in the navbar, in the wizard and when swiping
-    const chosen = pageOrder(this._config).filter((k) => this._config.pages[k].enabled);
+    const chosen = pageOrder(this._config).filter((k) => this._config.pages[k].enabled && (k !== "energy" || this._config.device === "echo_show_8"));
     if (chosen.length < 2) return;
     const head = this._el("h3", "", "Order", body);
     head.style.marginTop = "24px";
@@ -2359,7 +2306,6 @@ class BedsideClockEditor extends HTMLElement {
 
   _step_home(body) {
     const h = this._config.pages.home;
-    // layout and quick_buttons mirror the first home screen; if something set them directly (an older config), the first screen follows
     if (h.screens[0].layout !== h.layout || h.screens[0].quick_buttons !== h.quick_buttons) {
       h.screens[0].layout = HOME_LAYOUTS.includes(h.layout) ? h.layout : "clock";
       h.screens[0].quick_buttons = h.quick_buttons;
@@ -2368,9 +2314,6 @@ class BedsideClockEditor extends HTMLElement {
       ["clock", "Clock", "Time and weather, nothing else."],
       ["controls", "Clock + 2 Cards", "Time and weather, plus two cards that control devices or show data."],
       ["controls3", "Clock + 3 Cards", "Time and weather, plus three cards that control devices or show data."],
-      // both screens have room for the weather block and four controls
-//    ["controls4", "Clock + 4 Cards", "Time and weather, plus four cards that control devices or show data."],
-//  ].filter(([key]) => !(CARD_COUNTS[key] > DEVICES[this._config.device].maxBlocks - 1));
       ["controls4", "Clock + 4 Cards", "Time and weather, plus four cards that control devices or show data."],
       ["controls8", "Clock + 8 Cards", "Time and weather on the left, plus eight compact cards on the right (Echo Show 8)."],
     ].filter(([key]) => !(CARD_COUNTS[key] > DEVICES[this._config.device].maxBlocks - 1));
@@ -2384,7 +2327,7 @@ class BedsideClockEditor extends HTMLElement {
         () => this._change((c) => {
           const list = c.pages.home.screens;
           const k = list.findIndex((x) => x.layout === key);
-          if (k >= 0) { if (list.length > 1) list.splice(k, 1); } // at least one home screen stays
+          if (k >= 0) { if (list.length > 1) list.splice(k, 1); }
           else list.push({ layout: key, quick_buttons: [] });
         }, true),
         (t) => {
@@ -2406,67 +2349,62 @@ class BedsideClockEditor extends HTMLElement {
     );
     this._el("p", "note", screens.some((x) => x.layout in CARD_COUNTS) ? "With cards a weather card is always shown; leave this blank to use the first weather entity Home Assistant has." : "Weather is optional. Leave blank for a clock only.", body);
     screens.forEach((screen, n) => {
-      // every home screen has its own section: the icon of its navbar button, and its cards
       const head = this._el("h3", "", screens.length > 1 ? `${n ? "Home " + (n + 1) : "Home"}: ${LAYOUT_TILES.find((x) => x[0] === screen.layout)?.[1] || screen.layout}` : "Navbar icon", body);
       head.style.marginTop = "24px";
       this._form(body, [{ name: "icon", label: n ? "Navbar icon (default mdi:home-outline)" : "Navbar icon (default mdi:home)", selector: { icon: {} } }], screen, (v) => this._change((c) => { c.pages.home.screens[n].icon = v.icon || ""; }));
       if (!(screen.layout in CARD_COUNTS)) return;
-    const list = screen.quick_buttons;
-    // exactly the number of cards the layout name says (the weather card is added on top), fewer if the screen cannot fit them
-    const slots = Math.min(CARD_COUNTS[screen.layout], DEVICES[this._config.device].maxBlocks - 1);
-    while (list.length < slots) list.push({ entity: "", name: "", icon: "" });
-    list.slice(0, slots).forEach((item, i) => {
-      const row = this._el("div", "cardbox", undefined, body);
-      this._el("h3", "", `Card ${i + 1}`, row);
-      const ks = this._config.kiosk_satellite;
-      const sc = item.shortcut || "none";
-      const on = ks.enabled && sc !== "none"; // this card is a button for a Kiosk Satellite view
-      const dev5 = this._config.device;
-      const lay = screen.layout;
-      const how = on || !canChooseDisplay(item, dev5, lay) ? "" : displayOf(item, dev5, lay); // no graph to choose for a view button, a number on the Show 5, or with four cards
-      const camViews = [...new Set([...kioskEntities(this._hass, ksRef(ks)).buttons, item.shortcut_view].filter(Boolean))];
-      const camName = (id) => { const m = /\bShow (.+)$/i.exec(this._hass?.states?.[id]?.attributes?.friendly_name || ""); return m ? m[1] : id; };
-      // changes to this card; wantOn is whether it opens a Kiosk Satellite view (the switch above the fields)
-      const apply = (v, wantOn) => {
-        const prev = list[i] || item;
-        const kindChanged = (v.entity || "").split(".")[0] !== (prev.entity || "").split(".")[0];
-        if (kindChanged) delete v.display;
-        if (!wantOn) {
-          delete v.shortcut;
-          delete v.shortcut_view;
-        } else {
-          if (!v.shortcut || v.shortcut === "none") v.shortcut = "calendar";
-          if (v.shortcut === "cameras" && !v.shortcut_view) v.shortcut_view = kioskEntities(this._hass, ksRef(ks)).buttons[0] || "";
-          if (v.shortcut !== "cameras") delete v.shortcut_view;
+      const list = screen.quick_buttons;
+      const slots = Math.min(CARD_COUNTS[screen.layout], DEVICES[this._config.device].maxBlocks - 1);
+      while (list.length < slots) list.push({ entity: "", name: "", icon: "" });
+      list.slice(0, slots).forEach((item, i) => {
+        const row = this._el("div", "cardbox", undefined, body);
+        this._el("h3", "", `Card ${i + 1}`, row);
+        const ks = this._config.kiosk_satellite;
+        const sc = item.shortcut || "none";
+        const on = ks.enabled && sc !== "none";
+        const dev5 = this._config.device;
+        const lay = screen.layout;
+        const how = on || !canChooseDisplay(item, dev5, lay) ? "" : displayOf(item, dev5, lay);
+        const camViews = [...new Set([...kioskEntities(this._hass, ksRef(ks)).buttons, item.shortcut_view].filter(Boolean))];
+        const camName = (id) => { const m = /\bShow (.+)$/i.exec(this._hass?.states?.[id]?.attributes?.friendly_name || ""); return m ? m[1] : id; };
+        const apply = (v, wantOn) => {
+          const prev = list[i] || item;
+          const kindChanged = (v.entity || "").split(".")[0] !== (prev.entity || "").split(".")[0];
+          if (kindChanged) delete v.display;
+          if (!wantOn) {
+            delete v.shortcut;
+            delete v.shortcut_view;
+          } else {
+            if (!v.shortcut || v.shortcut === "none") v.shortcut = "calendar";
+            if (v.shortcut === "cameras" && !v.shortcut_view) v.shortcut_view = kioskEntities(this._hass, ksRef(ks)).buttons[0] || "";
+            if (v.shortcut !== "cameras") delete v.shortcut_view;
+          }
+          this._change(() => (list[i] = v), (kindChanged && (canChooseDisplay(v, dev5, lay) || !!how)) || wantOn !== on || (wantOn && (v.shortcut === "cameras") !== (sc === "cameras")));
+        };
+        if (ks.enabled) {
+          const t = this._el("div", "kstoggle", undefined, row);
+          this._el("span", "", "Open a Kiosk Satellite view", t);
+          const sw = this._el("button", "kswitch" + (on ? " on" : ""), undefined, t);
+          sw.type = "button";
+          sw.setAttribute("role", "switch");
+          sw.setAttribute("aria-checked", String(on));
+          sw.setAttribute("aria-label", "Open a Kiosk Satellite view");
+          t.addEventListener("click", () => apply({ ...(list[i] || item) }, !on));
         }
-        this._change(() => (list[i] = v), (kindChanged && (canChooseDisplay(v, dev5, lay) || !!how)) || wantOn !== on || (wantOn && (v.shortcut === "cameras") !== (sc === "cameras")));
-      };
-      if (ks.enabled) {
-        // a switch of our own (a button), so it does not depend on how Home Assistant's switch fires its events
-        const t = this._el("div", "kstoggle", undefined, row);
-        this._el("span", "", "Open a Kiosk Satellite view", t);
-        const sw = this._el("button", "kswitch" + (on ? " on" : ""), undefined, t);
-        sw.type = "button";
-        sw.setAttribute("role", "switch");
-        sw.setAttribute("aria-checked", String(on));
-        sw.setAttribute("aria-label", "Open a Kiosk Satellite view");
-        t.addEventListener("click", () => apply({ ...(list[i] || item) }, !on));
-      }
-      this._form(
-        row,
-        [
-          ...(on ? [{ name: "shortcut", label: "View", selector: { select: { mode: "dropdown", options: Object.entries(KS_SHORTCUTS).map(([value, label]) => ({ value, label })) } } }] : []),
-          ...(on && sc === "cameras" ? [{ name: "shortcut_view", label: "Camera view to open", selector: camViews.length ? { select: { mode: "dropdown", options: camViews.map((id) => ({ value: id, label: camName(id) })) } } : { entity: { domain: "button" } } }] : []),
-          // off: the Home Assistant entity (the card type follows the entity)
-          ...(!on ? [{ name: "entity", selector: { entity: {} } }] : []),
-          { name: "name", ...(on ? { label: "Name (leave blank to use the name of the view)" } : {}), selector: { text: {} } },
-          { name: "icon", selector: { icon: {} } },
-          ...(how ? [{ name: "display", selector: { select: { mode: "dropdown", options: [{ value: "graph", label: "Graph" }, { value: "value", label: "Current value" }] } } }] : []),
-        ],
-        { ...item, ...(how ? { display: how } : {}), ...(ks.enabled ? { shortcut: on ? sc : undefined } : {}) },
-        (v) => apply(v, on)
-      );
-    });
+        this._form(
+          row,
+          [
+            ...(on ? [{ name: "shortcut", label: "View", selector: { select: { mode: "dropdown", options: Object.entries(KS_SHORTCUTS).map(([value, label]) => ({ value, label })) } } }] : []),
+            ...(on && sc === "cameras" ? [{ name: "shortcut_view", label: "Camera view to open", selector: camViews.length ? { select: { mode: "dropdown", options: camViews.map((id) => ({ value: id, label: camName(id) })) } } : { entity: { domain: "button" } } }] : []),
+            ...(!on ? [{ name: "entity", selector: { entity: {} } }] : []),
+            { name: "name", ...(on ? { label: "Name (leave blank to use the name of the view)" } : {}), selector: { text: {} } },
+            { name: "icon", selector: { icon: {} } },
+            ...(how ? [{ name: "display", selector: { select: { mode: "dropdown", options: [{ value: "graph", label: "Graph" }, { value: "value", label: "Current value" }] } } }] : []),
+          ],
+          { ...item, ...(how ? { display: how } : {}), ...(ks.enabled ? { shortcut: on ? sc : undefined } : {}) },
+          (v) => apply(v, on)
+        );
+      });
     });
   }
 
@@ -2494,12 +2432,13 @@ class BedsideClockEditor extends HTMLElement {
         c.kiosk_satellite.device = v.device || "";
         c.kiosk_satellite.entity = "";
         if (!changed) return;
-        // another device has other entities: forget the ones found on the old device and look them up again on the new one
         const f = kioskEntities(this._hass, ksRef(c.kiosk_satellite));
         c.pages.calendar.ks_entity = ksChosen(c, "calendar") ? f.calendar : "";
         c.pages.cameras.ks_entity = ksChosen(c, "cameras") ? f.buttons.find((b) => /camera/.test(b)) || f.buttons[0] || "" : "";
-        for (const b of (c.pages.home.screens || []).flatMap((x) => x.quick_buttons || [])) if (b.shortcut === "cameras") b.shortcut_view = f.buttons.find((x) => /camera/.test(x)) || f.buttons[0] || "";
-        for (const sc of c.navbar.shortcuts || []) if (sc.view === "cameras") sc.shortcut_view = f.buttons.find((x) => /camera/.test(x)) || f.buttons[0] || "";
+        const camDefault = f.buttons.find((x) => /camera/.test(x)) || f.buttons[0] || "";
+        for (const b of (c.pages.home.screens || []).flatMap((x) => x.quick_buttons || [])) if (b.shortcut === "cameras") b.shortcut_view = camDefault;
+        for (const b of c.pages.energy.quick_buttons || []) if (b.shortcut === "cameras") b.shortcut_view = camDefault;
+        for (const sc of c.navbar.shortcuts || []) if (sc.view === "cameras") sc.shortcut_view = camDefault;
       }, true)
     );
     this._el("p", "note", "Choose your Kiosk Satellite device. Its Calendar view and camera view entities are found from it. They only exist when Expose kiosk entities is on in the Kiosk Satellite app.", body);
@@ -2511,7 +2450,6 @@ class BedsideClockEditor extends HTMLElement {
     }
   }
 
-  // "Home Assistant Dashboard" or "Built-in Kiosk Satellite" for the Calendar, Cameras and Timer pages. Returns true when Kiosk Satellite is chosen.
   _ksChoice(body, key) {
     const c = this._config;
     if (!c.kiosk_satellite.enabled) return false;
@@ -2534,7 +2472,6 @@ class BedsideClockEditor extends HTMLElement {
 
   _step_cameras(body) {
     if (this._ksChoice(body, "cameras")) {
-      // the camera views found on the Kiosk Satellite device (each has a "Show <view>" button), named as in the app
       const cur = this._config.pages.cameras.ks_entity;
       const ids = [...new Set([...kioskEntities(this._hass, ksRef(this._config.kiosk_satellite)).buttons, cur].filter(Boolean))];
       const viewName = (id) => { const m = /\bShow (.+)$/i.exec(this._hass?.states?.[id]?.attributes?.friendly_name || ""); return m ? m[1] : id; };
@@ -2633,7 +2570,79 @@ class BedsideClockEditor extends HTMLElement {
     );
   }
 
-  // How people move between pages: the navbar (with a picture of it) or swiping; the light shortcut and, with Kiosk Satellite, buttons for its views.
+  _step_energy(body) {
+    const en = this._config.pages.energy;
+    if (!ENERGY_COUNTS[en.layout]) en.layout = "4";
+    const LAYOUT_TILES = [
+      ["1", "1 Large Card", "One full-screen card or 24-hour graph."],
+      ["2", "2 Large Cards", "Two tall side-by-side cards or 24-hour graphs."],
+      ["4", "4 Cards", "Four quadrant cards or 24-hour graphs (2 × 2 grid)."],
+    ];
+    const grid = this._el("div", "tiles", undefined, body);
+    LAYOUT_TILES.forEach(([key, title, desc]) => {
+      this._tile(
+        grid,
+        en.layout === key,
+        () => this._change((c) => (c.pages.energy.layout = key), true),
+        (t) => {
+          this._el("div", "t", title, t);
+          this._el("div", "d", desc, t);
+        }
+      );
+    });
+    const list = en.quick_buttons || (en.quick_buttons = []);
+    const slots = ENERGY_COUNTS[en.layout] || 4;
+    while (list.length < slots) list.push({ entity: "", name: "", icon: "" });
+    list.slice(0, slots).forEach((item, i) => {
+      const row = this._el("div", "cardbox", undefined, body);
+      this._el("h3", "", `Card ${i + 1}`, row);
+      const ks = this._config.kiosk_satellite;
+      const sc = item.shortcut || "none";
+      const on = ks.enabled && sc !== "none";
+      const dev5 = this._config.device;
+      const how = on || !canChooseDisplay(item, dev5, "energy") ? "" : displayOf(item, dev5, "energy");
+      const camViews = [...new Set([...kioskEntities(this._hass, ksRef(ks)).buttons, item.shortcut_view].filter(Boolean))];
+      const camName = (id) => { const m = /\bShow (.+)$/i.exec(this._hass?.states?.[id]?.attributes?.friendly_name || ""); return m ? m[1] : id; };
+      const apply = (v, wantOn) => {
+        const prev = list[i] || item;
+        const kindChanged = (v.entity || "").split(".")[0] !== (prev.entity || "").split(".")[0];
+        if (kindChanged) delete v.display;
+        if (!wantOn) {
+          delete v.shortcut;
+          delete v.shortcut_view;
+        } else {
+          if (!v.shortcut || v.shortcut === "none") v.shortcut = "calendar";
+          if (v.shortcut === "cameras" && !v.shortcut_view) v.shortcut_view = kioskEntities(this._hass, ksRef(ks)).buttons[0] || "";
+          if (v.shortcut !== "cameras") delete v.shortcut_view;
+        }
+        this._change(() => (list[i] = v), (kindChanged && (canChooseDisplay(v, dev5, "energy") || !!how)) || wantOn !== on || (wantOn && (v.shortcut === "cameras") !== (sc === "cameras")));
+      };
+      if (ks.enabled) {
+        const t = this._el("div", "kstoggle", undefined, row);
+        this._el("span", "", "Open a Kiosk Satellite view", t);
+        const sw = this._el("button", "kswitch" + (on ? " on" : ""), undefined, t);
+        sw.type = "button";
+        sw.setAttribute("role", "switch");
+        sw.setAttribute("aria-checked", String(on));
+        sw.setAttribute("aria-label", "Open a Kiosk Satellite view");
+        t.addEventListener("click", () => apply({ ...(list[i] || item) }, !on));
+      }
+      this._form(
+        row,
+        [
+          ...(on ? [{ name: "shortcut", label: "View", selector: { select: { mode: "dropdown", options: Object.entries(KS_SHORTCUTS).map(([value, label]) => ({ value, label })) } } }] : []),
+          ...(on && sc === "cameras" ? [{ name: "shortcut_view", label: "Camera view to open", selector: camViews.length ? { select: { mode: "dropdown", options: camViews.map((id) => ({ value: id, label: camName(id) })) } } : { entity: { domain: "button" } } }] : []),
+          ...(!on ? [{ name: "entity", selector: { entity: {} } }] : []),
+          { name: "name", ...(on ? { label: "Name (leave blank to use the name of the view)" } : {}), selector: { text: {} } },
+          { name: "icon", selector: { icon: {} } },
+          ...(how ? [{ name: "display", selector: { select: { mode: "dropdown", options: [{ value: "graph", label: "Graph" }, { value: "value", label: "Current value" }] } } }] : []),
+        ],
+        { ...item, ...(how ? { display: how } : {}), ...(ks.enabled ? { shortcut: on ? sc : undefined } : {}) },
+        (v) => apply(v, on)
+      );
+    });
+  }
+
   _step_navbar(body) {
     const n = this._config.navbar;
     const ks = this._config.kiosk_satellite;
@@ -2661,7 +2670,6 @@ class BedsideClockEditor extends HTMLElement {
     this._el("p", "note", "Adds a light button to the bottom of the navbar that switches this light on and off.", body);
     if (!ks.enabled) return;
 
-    // Kiosk Satellite shortcuts: buttons that open one of its views
     const head = this._el("h3", "", "Kiosk Satellite shortcuts", body);
     head.style.marginTop = "24px";
     this._el("p", "note", "Add buttons to the navbar that open one of Kiosk Satellite's own views.", body);
@@ -2714,10 +2722,9 @@ class BedsideClockEditor extends HTMLElement {
     row("Device", DEVICES[c.device].label);
     row("Background", BACKGROUNDS[c.background].label);
     row("Kiosk Satellite", c.kiosk_satellite.enabled ? "Yes" + (KS_PAGES.filter((k) => ksChosen(c, k)).length ? " (built-in: " + KS_PAGES.filter((k) => ksChosen(c, k)).map((k) => PAGE_INFO[k].title).join(", ") + ")" : "") : "No");
-    row("Pages", pageOrder(c).filter((k) => c.pages[k].enabled).map((k) => PAGE_INFO[k].title).join(", "));
+    row("Pages", pageOrder(c).filter((k) => c.pages[k].enabled && (k !== "energy" || c.device === "echo_show_8")).map((k) => PAGE_INFO[k].title).join(", "));
     row("Hide header", c.kiosk.hide_header ? "Yes (on the Echo only)" : "No");
     row("Navbar", c.navbar.hide ? "Hidden (swipe between pages)" : [c.navbar.light_entity && "Light shortcut", c.kiosk_satellite.enabled && (c.navbar.shortcuts || []).length && `${c.navbar.shortcuts.length} Kiosk Satellite shortcut${c.navbar.shortcuts.length > 1 ? "s" : ""}`].filter(Boolean).join(", ") || "Shown");
-    // steps left incomplete (possible now that steps can be visited in any order), each one a button that goes to it
     const steps = this._steps();
     steps.forEach((id, idx) => {
       const problem = id === "review" ? "" : this._validate(id);
