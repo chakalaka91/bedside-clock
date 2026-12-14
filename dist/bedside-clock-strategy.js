@@ -1785,18 +1785,18 @@ const navPreview = (w, h, withNav) => {
   const colW = Math.round((contentW - 6) / 2);
   const rowH = Math.round((h - 22) / 2);
   const nav = withNav
-    ? `<rect x='${w - navW - 6}' y='8' width='${navW}' height='${h - 16}' rx='5' fill='%231e2228' stroke='%234a525e' stroke-width='1'/>` +
-      `<circle cx='${w - navW / 2 - 6}' cy='20' r='3.5' fill='%23bd9d89'/>` +
-      `<circle cx='${w - navW / 2 - 6}' cy='${Math.round(h / 2)}' r='3.5' fill='%238892a0'/>` +
-      `<circle cx='${w - navW / 2 - 6}' cy='${h - 20}' r='3.5' fill='%238892a0'/>`
+    ? `<rect x='${w - navW - 6}' y='8' width='${navW}' height='${h - 16}' rx='5' fill='#1e2228' stroke='#4a525e' stroke-width='1'/>` +
+      `<circle cx='${w - navW / 2 - 6}' cy='20' r='3.5' fill='#bd9d89'/>` +
+      `<circle cx='${w - navW / 2 - 6}' cy='${Math.round(h / 2)}' r='3.5' fill='#8892a0'/>` +
+      `<circle cx='${w - navW / 2 - 6}' cy='${h - 20}' r='3.5' fill='#8892a0'/>`
     : "";
   const svg =
     `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'>` +
-    `<rect width='${w}' height='${h}' rx='8' fill='%232e2620'/>` +
-    `<text x='${8 + colW / 2}' y='${8 + rowH / 2 + 5}' text-anchor='middle' font-family='sans-serif' font-size='16' fill='%23f3e9e2'>12:45</text>` +
-    `<rect x='8' y='${14 + rowH}' width='${colW}' height='${rowH}' rx='5' fill='%23806f62'/>` +
-    `<rect x='${14 + colW}' y='8' width='${colW}' height='${rowH}' rx='5' fill='%2342342d'/>` +
-    `<rect x='${14 + colW}' y='${14 + rowH}' width='${colW}' height='${rowH}' rx='5' fill='%2342342d'/>` +
+    `<rect width='${w}' height='${h}' rx='8' fill='#2e2620'/>` +
+    `<text x='${8 + colW / 2}' y='${8 + rowH / 2 + 5}' text-anchor='middle' font-family='sans-serif' font-size='16' fill='#f3e9e2'>12:45</text>` +
+    `<rect x='8' y='${14 + rowH}' width='${colW}' height='${rowH}' rx='5' fill='#806f62'/>` +
+    `<rect x='${14 + colW}' y='8' width='${colW}' height='${rowH}' rx='5' fill='#42342d'/>` +
+    `<rect x='${14 + colW}' y='${14 + rowH}' width='${colW}' height='${rowH}' rx='5' fill='#42342d'/>` +
     nav +
     `</svg>`;
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
