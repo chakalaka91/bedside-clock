@@ -7,7 +7,7 @@
 - reachable at /<dashboard>/setup afterwards.
  */
 
-const VERSION = "0.2.3-custom";
+const VERSION = "0.2.4-custom";
 const STRATEGY_TYPE = "custom:bedside-clock";
 
 /* ------------------------------------------------------------------ */
@@ -263,11 +263,34 @@ export function kioskEntities(hass, ref) {
 export const hasShortcut = (cfg, b) => !!(cfg.kiosk_satellite && cfg.kiosk_satellite.enabled && b && b.shortcut && b.shortcut !== "none");
 
 // A Home card can be a button that opens a Kiosk Satellite view (card.shortcut) instead of showing an entity. The views and, where there is no entity for it, the ks:// link.
-export const KS_SHORTCUTS = { calendar: "Calendar", cameras: "Camera view", timers: "Timers", alarms: "Alarms", now_playing: "Now playing", music_library: "Music library", apps: "App launcher" };
+export const KS_SHORTCUTS = {
+  calendar: "Calendar",
+  cameras: "Camera view",
+  timers: "Timers",
+  alarms: "Alarms",
+  now_playing: "Now playing",
+  music_library: "Music library",
+  apps: "App launcher",
+  intercom_video: "Intercom (Video)",
+  intercom_audio: "Intercom (Audio)",
+  custom_url: "Custom URL (ks:// or http://)",
+};
 const KS_LINKS = { timers: "ks://timers", alarms: "ks://alarms", now_playing: "ks://now-playing", music_library: "ks://music-library", apps: "ks://apps" };
 export function ksShortcutAction(cfg, hass, b) {
   const k = cfg.kiosk_satellite;
   if (!k || !k.enabled || !b || !b.shortcut || b.shortcut === "none") return null;
+  if (b.shortcut === "intercom_video" || b.shortcut === "intercom_audio") {
+    const raw = String(b.shortcut_target || "").trim();
+    if (!raw) return null;
+    if (/^ks:\/\//i.test(raw)) return { action: "url", url_path: raw };
+    const clean = raw.replace(/^\/+|\/+$/g, "");
+    const suffix = b.shortcut === "intercom_video" ? "/video" : "";
+    return { action: "url", url_path: `ks://intercom/${encodeURIComponent(clean)}${suffix}` };
+  }
+  if (b.shortcut === "custom_url") {
+    const url = String(b.shortcut_url || "").trim();
+    return url ? { action: "url", url_path: url } : null;
+  }
   const found = kioskEntities(hass, ksRef(k));
   if (b.shortcut === "calendar") {
     const e = ksPick(hass, cfg.pages.calendar.ks_entity, found.calendar);
@@ -834,20 +857,36 @@ function weatherBlock(entity, rows, pal, radius) {
 }
 
 const ksCameraName = (hass, id) => (/\bShow (.+)$/i.exec(hass?.states?.[id]?.attributes?.friendly_name || "") || [])[1] || "";
-const KS_ICONS = { calendar: "mdi:calendar", cameras: "mdi:cctv", timers: "mdi:timer-outline", alarms: "mdi:alarm", now_playing: "mdi:music", music_library: "mdi:music-box-multiple", apps: "mdi:apps" };
+const KS_ICONS = {
+  calendar: "mdi:calendar",
+  cameras: "mdi:cctv",
+  timers: "mdi:timer-outline",
+  alarms: "mdi:alarm",
+  now_playing: "mdi:music",
+  music_library: "mdi:music-box-multiple",
+  apps: "mdi:apps",
+  intercom_video: "mdi:video-outline",
+  intercom_audio: "mdi:phone-outgoing",
+  custom_url: "mdi:link-variant",
+};
 
 // A card set to a Kiosk Satellite view is a button for that view: it has no entity, so no slider or toggle, and a tap anywhere opens the view.
 // (A card with an entity keeps the card type its entity decides, see tileFor.)
 function viewButton(b, hass, pal, { radius = TILE_RADIUS, rows = 2, block = false, textScale = 1 } = {}) {
   const tap = b.tap_override;
   const viewName = ksCameraName(hass, b.shortcut_view);
+  const fallbackName =
+    (b.shortcut === "cameras" && viewName) ||
+    ((b.shortcut === "intercom_video" || b.shortcut === "intercom_audio") && b.shortcut_target) ||
+    KS_SHORTCUTS[b.shortcut] ||
+    "";
   return {
     type: "custom:bubble-card",
     card_type: "button",
     button_type: "name",
     card_layout: "large",
     rows,
-    name: b.name || (b.shortcut === "cameras" && viewName) || KS_SHORTCUTS[b.shortcut] || "",
+    name: b.name || fallbackName,
     icon: b.icon || KS_ICONS[b.shortcut] || "mdi:gesture-tap",
     show_name: !!block,
     tap_action: tap,
@@ -1683,9 +1722,19 @@ export function generateDashboard(rawConfig, hass, missingOverride, palette) {
   cfg._navShortcuts = cfg.kiosk_satellite.enabled && !cfg.navbar.hide
     ? (cfg.navbar.shortcuts || [])
         .map((sc) => {
-          const tap_action = ksShortcutAction(cfg, hass, { shortcut: sc.view, shortcut_view: sc.shortcut_view });
+          const tap_action = ksShortcutAction(cfg, hass, {
+            shortcut: sc.view,
+            shortcut_view: sc.shortcut_view,
+            shortcut_target: sc.shortcut_target,
+            shortcut_url: sc.shortcut_url,
+          });
           if (!tap_action) return null;
-          return { tap_action, icon: sc.icon || KS_ICONS[sc.view] || "mdi:gesture-tap", label: sc.name || (sc.view === "cameras" && ksCameraName(hass, sc.shortcut_view)) || KS_SHORTCUTS[sc.view] || "" };
+          const fallbackLabel =
+            (sc.view === "cameras" && ksCameraName(hass, sc.shortcut_view)) ||
+            ((sc.view === "intercom_video" || sc.view === "intercom_audio") && sc.shortcut_target) ||
+            KS_SHORTCUTS[sc.view] ||
+            "";
+          return { tap_action, icon: sc.icon || KS_ICONS[sc.view] || "mdi:gesture-tap", label: sc.name || fallbackLabel };
         })
         .filter(Boolean)
     : [];
@@ -2362,6 +2411,8 @@ class BedsideClockEditor extends HTMLElement {
         const ks = this._config.kiosk_satellite;
         const sc = item.shortcut || "none";
         const on = ks.enabled && sc !== "none";
+        const isIntercom = (v) => v === "intercom_video" || v === "intercom_audio";
+        const isCustomUrl = (v) => v === "custom_url";
         const dev5 = this._config.device;
         const lay = screen.layout;
         const how = on || !canChooseDisplay(item, dev5, lay) ? "" : displayOf(item, dev5, lay);
@@ -2374,12 +2425,21 @@ class BedsideClockEditor extends HTMLElement {
           if (!wantOn) {
             delete v.shortcut;
             delete v.shortcut_view;
+            delete v.shortcut_target;
+            delete v.shortcut_url;
           } else {
             if (!v.shortcut || v.shortcut === "none") v.shortcut = "calendar";
             if (v.shortcut === "cameras" && !v.shortcut_view) v.shortcut_view = kioskEntities(this._hass, ksRef(ks)).buttons[0] || "";
             if (v.shortcut !== "cameras") delete v.shortcut_view;
+            if (!isIntercom(v.shortcut)) delete v.shortcut_target;
+            if (!isCustomUrl(v.shortcut)) delete v.shortcut_url;
           }
-          this._change(() => (list[i] = v), (kindChanged && (canChooseDisplay(v, dev5, lay) || !!how)) || wantOn !== on || (wantOn && (v.shortcut === "cameras") !== (sc === "cameras")));
+          const subChanged = wantOn && (
+            (v.shortcut === "cameras") !== (sc === "cameras") ||
+            isIntercom(v.shortcut) !== isIntercom(sc) ||
+            isCustomUrl(v.shortcut) !== isCustomUrl(sc)
+          );
+          this._change(() => (list[i] = v), (kindChanged && (canChooseDisplay(v, dev5, lay) || !!how)) || wantOn !== on || subChanged);
         };
         if (ks.enabled) {
           const t = this._el("div", "kstoggle", undefined, row);
@@ -2396,6 +2456,8 @@ class BedsideClockEditor extends HTMLElement {
           [
             ...(on ? [{ name: "shortcut", label: "View", selector: { select: { mode: "dropdown", options: Object.entries(KS_SHORTCUTS).map(([value, label]) => ({ value, label })) } } }] : []),
             ...(on && sc === "cameras" ? [{ name: "shortcut_view", label: "Camera view to open", selector: camViews.length ? { select: { mode: "dropdown", options: camViews.map((id) => ({ value: id, label: camName(id) })) } } : { entity: { domain: "button" } } }] : []),
+            ...(on && isIntercom(sc) ? [{ name: "shortcut_target", label: "Target kiosk (name or IP, e.g. echo-kitchen or 192.168.1.50)", selector: { text: {} } }] : []),
+            ...(on && isCustomUrl(sc) ? [{ name: "shortcut_url", label: "URL (e.g. ks://intercom/echo-kitchen/video)", selector: { text: {} } }] : []),
             ...(!on ? [{ name: "entity", selector: { entity: {} } }] : []),
             { name: "name", ...(on ? { label: "Name (leave blank to use the name of the view)" } : {}), selector: { text: {} } },
             { name: "icon", selector: { icon: {} } },
@@ -2599,6 +2661,8 @@ class BedsideClockEditor extends HTMLElement {
       const ks = this._config.kiosk_satellite;
       const sc = item.shortcut || "none";
       const on = ks.enabled && sc !== "none";
+      const isIntercom = (v) => v === "intercom_video" || v === "intercom_audio";
+      const isCustomUrl = (v) => v === "custom_url";
       const dev5 = this._config.device;
       const how = on || !canChooseDisplay(item, dev5, "energy") ? "" : displayOf(item, dev5, "energy");
       const camViews = [...new Set([...kioskEntities(this._hass, ksRef(ks)).buttons, item.shortcut_view].filter(Boolean))];
@@ -2610,12 +2674,21 @@ class BedsideClockEditor extends HTMLElement {
         if (!wantOn) {
           delete v.shortcut;
           delete v.shortcut_view;
+          delete v.shortcut_target;
+          delete v.shortcut_url;
         } else {
           if (!v.shortcut || v.shortcut === "none") v.shortcut = "calendar";
           if (v.shortcut === "cameras" && !v.shortcut_view) v.shortcut_view = kioskEntities(this._hass, ksRef(ks)).buttons[0] || "";
           if (v.shortcut !== "cameras") delete v.shortcut_view;
+          if (!isIntercom(v.shortcut)) delete v.shortcut_target;
+          if (!isCustomUrl(v.shortcut)) delete v.shortcut_url;
         }
-        this._change(() => (list[i] = v), (kindChanged && (canChooseDisplay(v, dev5, "energy") || !!how)) || wantOn !== on || (wantOn && (v.shortcut === "cameras") !== (sc === "cameras")));
+        const subChanged = wantOn && (
+          (v.shortcut === "cameras") !== (sc === "cameras") ||
+          isIntercom(v.shortcut) !== isIntercom(sc) ||
+          isCustomUrl(v.shortcut) !== isCustomUrl(sc)
+        );
+        this._change(() => (list[i] = v), (kindChanged && (canChooseDisplay(v, dev5, "energy") || !!how)) || wantOn !== on || subChanged);
       };
       if (ks.enabled) {
         const t = this._el("div", "kstoggle", undefined, row);
@@ -2632,6 +2705,8 @@ class BedsideClockEditor extends HTMLElement {
         [
           ...(on ? [{ name: "shortcut", label: "View", selector: { select: { mode: "dropdown", options: Object.entries(KS_SHORTCUTS).map(([value, label]) => ({ value, label })) } } }] : []),
           ...(on && sc === "cameras" ? [{ name: "shortcut_view", label: "Camera view to open", selector: camViews.length ? { select: { mode: "dropdown", options: camViews.map((id) => ({ value: id, label: camName(id) })) } } : { entity: { domain: "button" } } }] : []),
+          ...(on && isIntercom(sc) ? [{ name: "shortcut_target", label: "Target kiosk (name or IP, e.g. echo-kitchen or 192.168.1.50)", selector: { text: {} } }] : []),
+          ...(on && isCustomUrl(sc) ? [{ name: "shortcut_url", label: "URL (e.g. ks://intercom/echo-kitchen/video)", selector: { text: {} } }] : []),
           ...(!on ? [{ name: "entity", selector: { entity: {} } }] : []),
           { name: "name", ...(on ? { label: "Name (leave blank to use the name of the view)" } : {}), selector: { text: {} } },
           { name: "icon", selector: { icon: {} } },
@@ -2676,6 +2751,8 @@ class BedsideClockEditor extends HTMLElement {
     const list = n.shortcuts || (n.shortcuts = []);
     const camViews = (extra) => [...new Set([...kioskEntities(this._hass, ksRef(ks)).buttons, extra].filter(Boolean))];
     const camName = (id) => ksCameraName(this._hass, id) || id;
+    const isIntercom = (v) => v === "intercom_video" || v === "intercom_audio";
+    const isCustomUrl = (v) => v === "custom_url";
     list.forEach((sc, i) => {
       const row = this._el("div", "cardbox", undefined, body);
       this._el("h3", "", `Shortcut ${i + 1}`, row);
@@ -2686,6 +2763,12 @@ class BedsideClockEditor extends HTMLElement {
           ...(sc.view === "cameras"
             ? [{ name: "shortcut_view", label: "Camera view to open", selector: camViews(sc.shortcut_view).length ? { select: { mode: "dropdown", options: camViews(sc.shortcut_view).map((id) => ({ value: id, label: camName(id) })) } } : { entity: { domain: "button" } } }]
             : []),
+          ...(isIntercom(sc.view)
+            ? [{ name: "shortcut_target", label: "Target kiosk (name or IP, e.g. echo-kitchen or 192.168.1.50)", selector: { text: {} } }]
+            : []),
+          ...(isCustomUrl(sc.view)
+            ? [{ name: "shortcut_url", label: "URL (e.g. ks://intercom/echo-kitchen/video)", selector: { text: {} } }]
+            : []),
           { name: "name", label: "Label (leave blank to use the name of the view)", selector: { text: {} } },
           { name: "icon", selector: { icon: {} } },
         ],
@@ -2693,7 +2776,13 @@ class BedsideClockEditor extends HTMLElement {
         (v) => {
           if (v.view === "cameras" && !v.shortcut_view) v.shortcut_view = kioskEntities(this._hass, ksRef(ks)).buttons[0] || "";
           if (v.view !== "cameras") delete v.shortcut_view;
-          this._change(() => (list[i] = v), (v.view === "cameras") !== (sc.view === "cameras"));
+          if (!isIntercom(v.view)) delete v.shortcut_target;
+          if (!isCustomUrl(v.view)) delete v.shortcut_url;
+          const subChanged =
+            (v.view === "cameras") !== (sc.view === "cameras") ||
+            isIntercom(v.view) !== isIntercom(sc.view) ||
+            isCustomUrl(v.view) !== isCustomUrl(sc.view);
+          this._change(() => (list[i] = v), subChanged);
         }
       );
       this._button(row, "Remove", () => this._change(() => list.splice(i, 1), true), "btn small");
