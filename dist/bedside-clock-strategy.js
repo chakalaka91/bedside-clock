@@ -2456,7 +2456,7 @@ class BedsideClockEditor extends HTMLElement {
           [
             ...(on ? [{ name: "shortcut", label: "View", selector: { select: { mode: "dropdown", options: Object.entries(KS_SHORTCUTS).map(([value, label]) => ({ value, label })) } } }] : []),
             ...(on && sc === "cameras" ? [{ name: "shortcut_view", label: "Camera view to open", selector: camViews.length ? { select: { mode: "dropdown", options: camViews.map((id) => ({ value: id, label: camName(id) })) } } : { entity: { domain: "button" } } }] : []),
-            ...(on && isIntercom(sc) ? [{ name: "shortcut_target", label: "Target kiosk (name or IP, e.g. echo-kitchen or 192.168.1.50)", selector: { text: {} } }] : []),
+            ...(on && isIntercom(sc) ? [{ name: "shortcut_target", label: "Target kiosk ID (from Intercom settings or http://<IP>:2324/api/fleet/identity)", selector: { text: {} } }] : []),
             ...(on && isCustomUrl(sc) ? [{ name: "shortcut_url", label: "URL (e.g. ks://intercom/echo-kitchen/video)", selector: { text: {} } }] : []),
             ...(!on ? [{ name: "entity", selector: { entity: {} } }] : []),
             { name: "name", ...(on ? { label: "Name (leave blank to use the name of the view)" } : {}), selector: { text: {} } },
@@ -2705,7 +2705,7 @@ class BedsideClockEditor extends HTMLElement {
         [
           ...(on ? [{ name: "shortcut", label: "View", selector: { select: { mode: "dropdown", options: Object.entries(KS_SHORTCUTS).map(([value, label]) => ({ value, label })) } } }] : []),
           ...(on && sc === "cameras" ? [{ name: "shortcut_view", label: "Camera view to open", selector: camViews.length ? { select: { mode: "dropdown", options: camViews.map((id) => ({ value: id, label: camName(id) })) } } : { entity: { domain: "button" } } }] : []),
-          ...(on && isIntercom(sc) ? [{ name: "shortcut_target", label: "Target kiosk (name or IP, e.g. echo-kitchen or 192.168.1.50)", selector: { text: {} } }] : []),
+          ...(on && isIntercom(sc) ? [{ name: "shortcut_target", label: "Target kiosk ID (from Intercom settings or http://<IP>:2324/api/fleet/identity)", selector: { text: {} } }] : []),
           ...(on && isCustomUrl(sc) ? [{ name: "shortcut_url", label: "URL (e.g. ks://intercom/echo-kitchen/video)", selector: { text: {} } }] : []),
           ...(!on ? [{ name: "entity", selector: { entity: {} } }] : []),
           { name: "name", ...(on ? { label: "Name (leave blank to use the name of the view)" } : {}), selector: { text: {} } },
@@ -2764,7 +2764,7 @@ class BedsideClockEditor extends HTMLElement {
             ? [{ name: "shortcut_view", label: "Camera view to open", selector: camViews(sc.shortcut_view).length ? { select: { mode: "dropdown", options: camViews(sc.shortcut_view).map((id) => ({ value: id, label: camName(id) })) } } : { entity: { domain: "button" } } }]
             : []),
           ...(isIntercom(sc.view)
-            ? [{ name: "shortcut_target", label: "Target kiosk (name or IP, e.g. echo-kitchen or 192.168.1.50)", selector: { text: {} } }]
+            ? [{ name: "shortcut_target", label: "Target kiosk ID (from Intercom settings or http://<IP>:2324/api/fleet/identity)", selector: { text: {} } }]
             : []),
           ...(isCustomUrl(sc.view)
             ? [{ name: "shortcut_url", label: "URL (e.g. ks://intercom/echo-kitchen/video)", selector: { text: {} } }]
